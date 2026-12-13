@@ -34,7 +34,7 @@ pnpm start
 
 Angular is available at `http://localhost:4200/`; the HTTP API and WebSocket server listen on `http://localhost:3333/` and `ws://localhost:3333/chat`. Stop each process with `Ctrl+C` in its terminal. The development proxy forwards `/api` requests to the backend; restart Angular after changing its proxy configuration. The chat page connects directly to port 3333 when Angular runs on port 4200. For other deployments, route `/api` and the `/chat` WebSocket endpoint to the backend on the application's origin.
 
-Enter a username to open the chat page, then select a room you have joined. Admins can see all rooms, but must also join before using the chat. Rooms can be created through the API by an admin; creation does not automatically add the creator. Add each participant via `POST /api/rooms/:roomId/join`, then refresh the room list. This username-based login and the client-side route guard are not authentication or authorization: anyone can choose another user's name or supply another user ID.
+Enter a username to open the chat page, then select a room you have joined. Admins can see and chat in all rooms without joining, unless banned. Rooms can be created through the API by an admin; creation does not automatically add the creator. Add non-admin participants via `POST /api/rooms/:roomId/join`, then refresh the room list. This username-based login and the client-side route guard are not authentication or authorization: anyone can choose another user's name or supply another user ID.
 
 ## Server (`server/index.ts`)
 
@@ -85,13 +85,13 @@ This builds the Angular application into `dist/chatApp-MWD`. Use `pnpm run build
 | `POST /api/rooms` | `{ "name": "General", "adminId": "USER_ID" }` — creates a room (admin only). |
 | `POST /api/rooms/:roomId/join` | `{ "userId": "USER_ID" }` — adds user to room (`403` with `ban` payload if banned). |
 | `GET /api/rooms/:roomId/messages?userId=USER_ID` | Returns room message history (room member or admin). |
-| `POST /api/rooms/:roomId/messages` | `{ "userId": "USER_ID", "text": "Hello" }` — saves and broadcasts a message. |
+| `POST /api/rooms/:roomId/messages` | `{ "userId": "USER_ID", "text": "Hello" }` — saves and broadcasts a message (room member or admin, unless banned). |
 | `GET /api/bans?adminId=USER_ID` | Lists active bans (admin only). |
 | `POST /api/bans` | `{ "adminId": "USER_ID", "username": "Alice", "roomId": "ROOM_ID", "reason": "Spam" }` — bans user (`roomId` defaults to `'GLOBAL'`), removes them from saved participants, and disconnects active sockets. |
 
 ### WebSocket Protocol (`ws://localhost:3333/chat`)
 
-Join a room via `POST /api/rooms/:roomId/join` before connecting its WebSocket.
+Non-admin users must join a room via `POST /api/rooms/:roomId/join` before connecting its WebSocket. Admins can connect without being participants; bans always apply regardless of whom as the highest measure.
 
 | Direction | Event Payload | Description |
 | --- | --- | --- |
@@ -121,7 +121,7 @@ To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use th
 pnpm test
 ```
 
-For the backend room API integration test, run `pnpm run test:server`.
+For the backend room API integration test, run `node --test tests/rooms.test.mjs`.
 
 ## Running end-to-end tests
 
