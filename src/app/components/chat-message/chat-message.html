@@ -1,0 +1,7 @@
+<article [class.own]="own()">
+  <span class="avatar" [attr.title]="'Avatar: ' + message().senderAvatar" aria-hidden="true">{{ message().senderUsername.slice(0, 1).toUpperCase() }}</span>
+  <div class="bubble">
+    <div class="meta"><strong>{{ message().senderUsername }}</strong> <time [attr.datetime]="message().timestamp">{{ message().timestamp | date:'shortTime' }}</time></div>
+    <p>{{ message().text }}</p>
+  </div>
+</article>

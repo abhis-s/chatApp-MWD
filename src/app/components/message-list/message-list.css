@@ -1,0 +1,3 @@
+:host { display: block; min-height: 0; overflow-y: auto; }
+.messages { display: grid; align-content: start; gap: 1rem; padding: 1.25rem; }
+p { color: #555; }

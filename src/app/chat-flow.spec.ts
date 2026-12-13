@@ -1,0 +1,135 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from './app.routes';
+import { SessionService } from './session.service';
+
+const user = { id: 'user-1', username: 'Alice', avatar: 'default', isOnline: false, role: 'user' as const };
+const room = { id: 'room-1', name: 'General', participantIds: [] };
+const history = { id: 'msg-1', roomId: room.id, senderId: user.id, senderUsername: 'Alice', senderAvatar: 'default', text: 'Hello', timestamp: '2026-01-01T10:00:00Z' };
+
+class FakeSocket {
+  static readonly OPEN = 1;
+  static instances: FakeSocket[] = [];
+  readyState = FakeSocket.OPEN;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  sent: string[] = [];
+  constructor(readonly url: string) { FakeSocket.instances.push(this); }
+  send(data: string): void { this.sent.push(data); }
+  close(): void { this.readyState = 3; this.onclose?.(); }
+  receive(data: object): void { this.onmessage?.({ data: JSON.stringify(data) }); }
+}
+
+describe('login and chat flow', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    localStorage.clear();
+    FakeSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeSocket);
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('redirects visitors without a session to login', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/chat');
+    expect(TestBed.inject(Router).url).toBe('/login');
+    expect(harness.routeNativeElement?.querySelector('#username')).toBeTruthy();
+  });
+
+  it('posts the username and opens chat after login', async () => {
+    const harness = await RouterTestingHarness.create('/login');
+    const input = harness.routeNativeElement!.querySelector<HTMLInputElement>('#username')!;
+    input.value = ' Alice ';
+    input.dispatchEvent(new Event('input'));
+    harness.routeNativeElement!.querySelector('form')!.dispatchEvent(new Event('submit'));
+    const request = http.expectOne('/api/login');
+    expect(request.request.body).toEqual({ username: 'Alice' });
+    request.flush(user);
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/chat');
+    expect(TestBed.inject(SessionService).user()).toEqual(user);
+    http.expectOne('/api/rooms').flush([]);
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent).toContain('No rooms available');
+  });
+
+  it('joins a room, loads history, receives and sends messages', async () => {
+    TestBed.inject(SessionService).setUser(user);
+    const harness = await RouterTestingHarness.create('/chat');
+    http.expectOne('/api/rooms').flush([room]);
+    harness.detectChanges();
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('nav button')!.click();
+    http.expectOne('/api/rooms/room-1/join').flush(room);
+    const socket = FakeSocket.instances[0];
+    socket.onopen?.();
+    expect(JSON.parse(socket.sent[0])).toEqual({ type: 'join', userId: user.id, roomId: room.id });
+    socket.receive({ type: 'joined' });
+    socket.receive({ type: 'message', message: history });
+    http.expectOne('/api/rooms/room-1/messages?userId=user-1').flush([history]);
+    harness.detectChanges();
+    expect(harness.routeNativeElement!.querySelectorAll('app-chat-message').length).toBe(1);
+    const input = harness.routeNativeElement!.querySelector<HTMLInputElement>('#message')!;
+    expect(input.readOnly).toBe(false);
+    input.value = 'Hi';
+    input.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    expect(harness.routeNativeElement!.querySelector<HTMLButtonElement>('app-chat-composer button')!.disabled).toBe(false);
+    harness.routeNativeElement!.querySelector('app-chat-composer form')!.dispatchEvent(new Event('submit'));
+    expect(JSON.parse(socket.sent[1])).toEqual({ type: 'message', text: 'Hi' });
+  });
+
+  it('shows join errors and does not open a socket', async () => {
+    TestBed.inject(SessionService).setUser(user);
+    const harness = await RouterTestingHarness.create('/chat');
+    http.expectOne('/api/rooms').flush([room]);
+    harness.detectChanges();
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('nav button')!.click();
+    http.expectOne('/api/rooms/room-1/join').flush({ error: 'user is banned' }, { status: 403, statusText: 'Forbidden' });
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent).toContain('user is banned');
+    expect(FakeSocket.instances.length).toBe(0);
+  });
+
+  it('ignores a room join response after switching rooms', async () => {
+    TestBed.inject(SessionService).setUser(user);
+    const harness = await RouterTestingHarness.create('/chat');
+    const secondRoom = { ...room, id: 'room-2', name: 'Other' };
+    http.expectOne('/api/rooms').flush([room, secondRoom]);
+    harness.detectChanges();
+    const buttons = harness.routeNativeElement!.querySelectorAll<HTMLButtonElement>('nav button');
+    buttons[0].click();
+    const firstJoin = http.expectOne('/api/rooms/room-1/join');
+    buttons[1].click();
+    http.expectOne('/api/rooms/room-2/join').flush(secondRoom);
+    firstJoin.flush(room);
+    expect(FakeSocket.instances.length).toBe(1);
+    harness.detectChanges();
+    expect(harness.routeNativeElement?.textContent).toContain('Other');
+  });
+
+  it('clears the session and returns to login on sign out', async () => {
+    TestBed.inject(SessionService).setUser(user);
+    const harness = await RouterTestingHarness.create('/chat');
+    http.expectOne('/api/rooms').flush([]);
+    harness.detectChanges();
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('.identity button')!.click();
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/login');
+    expect(localStorage.getItem('user')).toBeNull();
+  });
+});

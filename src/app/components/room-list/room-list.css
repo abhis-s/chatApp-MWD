@@ -1,0 +1,6 @@
+nav { display: grid; gap: .5rem; }
+h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
+button { text-align: left; padding: .8rem; border: 0; border-radius: .6rem; background: transparent; cursor: pointer; overflow-wrap: anywhere; }
+button:hover, button.selected { background: #e8ebf8; }
+button.selected { font-weight: 700; }
+p { color: #555; font-size: .9rem; }

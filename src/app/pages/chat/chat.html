@@ -1,0 +1,26 @@
+<main class="chat-layout">
+  <aside class="sidebar">
+    <div class="identity">
+      <strong>Chat</strong>
+      <span>{{ session.user()?.username }}</span>
+      <button type="button" (click)="signOut()">Sign out</button>
+    </div>
+    @if (loadingRooms()) {
+      <p>Loading rooms...</p>
+    } @else {
+      <app-room-list [rooms]="rooms()" [selectedId]="selected()?.id ?? null" (selectRoom)="selectRoom($event)" />
+      <button class="refresh" type="button" (click)="loadRooms()">Refresh rooms</button>
+    }
+  </aside>
+  <section class="conversation" aria-label="Conversation">
+    @if (selected(); as room) {
+      <app-room-header [name]="room.name" />
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      <app-message-list [messages]="messages()" [userId]="session.user()?.id ?? ''" />
+      <app-chat-composer [enabled]="connected()" (sendMessage)="send($event)" />
+    } @else {
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      <p class="empty">Select a room to start chatting.</p>
+    }
+  </section>
+</main>
