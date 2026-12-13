@@ -102,8 +102,14 @@ app.patch('/api/users/:userId', (req, res) => {
     save();
     res.json(user);
 });
-// Return the available rooms and their saved members.
-app.get('/api/rooms', (_req, res) => res.json(data.rooms));
+// Admins can list all rooms, other users can list only their own rooms.
+app.get('/api/rooms', (req, res) => {
+    const userId = req.query['userId'];
+    if (!validText(userId)) { res.status(400).json({ error: 'userId is required' }); return; }
+    const user = findUser(userId);
+    if (!user) { res.status(404).json({ error: 'user not found' }); return; }
+    res.json(user.isAdmin() ? data.rooms : data.rooms.filter(room => room.hasParticipant(user.id)));
+});
 // Let an admin create a room with a non-empty name.
 app.post('/api/rooms', (req, res) => {
     const { name, adminId } = req.body ?? {};
