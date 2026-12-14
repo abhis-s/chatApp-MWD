@@ -34,7 +34,22 @@ pnpm start
 
 Angular is available at `http://localhost:4200/`; the HTTP API and WebSocket server listen on `http://localhost:3333/` and `ws://localhost:3333/chat`. Stop each process with `Ctrl+C` in its terminal. The development proxy forwards `/api` requests to the backend; restart Angular after changing its proxy configuration. The chat page connects directly to port 3333 when Angular runs on port 4200. For other deployments, route `/api` and the `/chat` WebSocket endpoint to the backend on the application's origin.
 
-Enter a username to open the chat page, then select a room you have joined. Admins can see and chat in all rooms without joining, unless banned. Rooms can be created through the API by an admin; creation does not automatically add the creator. Add non-admin participants via `POST /api/rooms/:roomId/join`, then refresh the room list. This username-based login and the client-side route guard are not authentication or authorization: anyone can choose another user's name or supply another user ID.
+### Routes & Features
+
+- **`/login`**: Username-based login (`POST /api/login`). The first created user receives the `admin` role.
+- **`/chat`**: Group room chat with a Join Room by ID form (`POST /api/rooms/:roomId/join`), room ID copy header, avatar selector (`PATCH /api/users/:userId`), live room presence (`participants` WebSocket updates), and client-side `localStorage` ban persistence (`chat_bans`).
+- **`/admin`** *(admin only)*: Create rooms (`POST /api/rooms`), monitor users and online status (`GET /api/users`), issue room or `GLOBAL` bans (`POST /api/bans`), and inspect active bans (`GET /api/bans`).
+
+### Multi-PC LAN Demo
+
+Run the backend and LAN-accessible Angular dev server in separate terminals:
+
+```bash
+pnpm run start:server
+pnpm run start:lan
+```
+
+From a second device on the same network, open `http://<HOST-LAN-IP>:4200/`. API calls proxy through port `4200` and WebSocket connections target `ws://<HOST-LAN-IP>:3333/chat`.
 
 ## Server (`server/index.ts`)
 
@@ -45,34 +60,6 @@ pnpm run typecheck          # Check server and Angular application
 pnpm run build              # Build server and Angular app to ./dist
 pnpm run start:server:build # Run the compiled server after building
 ```
-
-## Angular
-
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.2.7. The development server automatically reloads when you modify source files.
-
-### Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-pnpm exec ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-pnpm exec ng generate --help
-```
-
-### Building
-
-To build the project run:
-
-```bash
-pnpm run build:client
-```
-
-This builds the Angular application into `dist/chatApp-MWD`. Use `pnpm run build` to build both the server and Angular.
 
 ## Server HTTP API
 
@@ -113,20 +100,12 @@ Non-admin users must join a room via `POST /api/rooms/:roomId/join` before conne
 6. Send `{"type":"message","text":"Hi Bob!"}` on Alice's socket and verify broadcast on both tabs.
 7. Check `GET /api/rooms/ROOM_ID/messages?userId=ADMIN_ID` (silent admin monitoring) and `POST /api/bans` to verify live socket disconnect.
 
-## Running unit tests
+## Running tests
 
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
+Run the Angular Vitest suite (`npx ng test --watch=false` for a single non-watching run) and the backend room API integration test:
 
 ```bash
 pnpm test
+npx ng test --watch=false
+pnpm run test:server
 ```
-
-For the backend room API integration test, run `node --test tests/rooms.test.mjs`.
-
-## Running end-to-end tests
-
-An end-to-end testing framework has not been configured.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
