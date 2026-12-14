@@ -102,8 +102,14 @@ app.patch('/api/users/:userId', (req, res) => {
     save();
     res.json(user);
 });
-// Return the available rooms and their saved members.
-app.get('/api/rooms', (_req, res) => res.json(data.rooms));
+// Admins can list all rooms, other users can list only their own rooms.
+app.get('/api/rooms', (req, res) => {
+    const userId = req.query['userId'];
+    if (!validText(userId)) { res.status(400).json({ error: 'userId is required' }); return; }
+    const user = findUser(userId);
+    if (!user) { res.status(404).json({ error: 'user not found' }); return; }
+    res.json(user.isAdmin() ? data.rooms : data.rooms.filter(room => room.hasParticipant(user.id)));
+});
 // Let an admin create a room with a non-empty name.
 app.post('/api/rooms', (req, res) => {
     const { name, adminId } = req.body ?? {};
@@ -137,7 +143,7 @@ app.post('/api/rooms/:roomId/messages', (req, res) => {
     const user = findUser(req.body?.userId);
     if (!room || !user) { res.status(404).json({ error: 'room or user not found' }); return; }
     if (findBan(user, room)) { res.status(403).json({ error: 'user is banned from this room' }); return; }
-    if (!room.hasParticipant(user.id)) { res.status(403).json({ error: 'join the room first' }); return; }
+    if (!room.hasParticipant(user.id) && !user.isAdmin()) { res.status(403).json({ error: 'join the room first' }); return; }
     if (!validText(req.body?.text)) { res.status(400).json({ error: 'text is required' }); return; }
     res.status(201).json(createMessage(user, room, req.body.text));
 });
@@ -179,12 +185,12 @@ wss.on('connection', socket => {
             const event = JSON.parse(raw.toString());
             if (!event || typeof event !== 'object') throw new Error('Expected a JSON object');
             if (event.type === 'join') {
-                // Check membership before subscribing this socket to live room events.
+                // Check membership or admin status before subscribing to live room events.
                 const user = findUser(event.userId);
                 const room = findRoom(event.roomId);
                 if (!user || !room) throw new Error('room or user not found');
                 if (findBan(user, room)) throw new Error('user is banned from this room');
-                if (!room.hasParticipant(user.id)) throw new Error('join the room through the HTTP API first');
+                if (!room.hasParticipant(user.id) && !user.isAdmin()) throw new Error('join the room through the HTTP API first');
                 leave(socket);
                 connections.set(socket, { user, room });
                 user.setOnline(true);

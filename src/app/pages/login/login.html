@@ -1,0 +1,30 @@
+<main class="login-page">
+  <section class="login-card" aria-labelledby="login-title">
+    <h1 id="login-title">Chat</h1>
+
+    <form [formGroup]="loginForm" (ngSubmit)="submit()" novalidate>
+      <label for="username">Username</label>
+      <input
+        id="username"
+        name="username"
+        type="text"
+        autocomplete="username"
+        maxlength="40"
+        placeholder="Enter your username"
+        formControlName="username"
+      />
+
+      @if (loginForm.controls.username.touched && loginForm.controls.username.invalid) {
+        <p class="field-error" role="alert">Please enter a username.</p>
+      }
+
+      @if (errorMessage()) {
+        <p class="field-error" role="alert">{{ errorMessage() }}</p>
+      }
+
+      <button type="submit" [disabled]="isSubmitting()">
+        {{ isSubmitting() ? 'Signing in...' : 'Sign in' }}
+      </button>
+    </form>
+  </section>
+</main>

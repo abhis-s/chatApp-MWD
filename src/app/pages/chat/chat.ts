@@ -1,0 +1,148 @@
+import { HttpClient } from '@angular/common/http';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
+import { ChatMessageData, ChatRoom } from '../../chat.models';
+import { SessionService } from '../../session.service';
+import { ChatComposer } from '../../components/chat-composer/chat-composer';
+import { MessageList } from '../../components/message-list/message-list';
+import { RoomHeader } from '../../components/room-header/room-header';
+import { RoomList } from '../../components/room-list/room-list';
+
+@Component({
+  selector: 'app-chat',
+  imports: [RoomList, RoomHeader, MessageList, ChatComposer],
+  templateUrl: './chat.html',
+  styleUrl: './chat.css',
+})
+export class Chat {
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly session = inject(SessionService);
+  protected readonly rooms = signal<ChatRoom[]>([]);
+  protected readonly selected = signal<ChatRoom | null>(null);
+  protected readonly messages = signal<ChatMessageData[]>([]);
+  protected readonly connected = signal(false);
+  protected readonly error = signal('');
+  protected readonly loadingRooms = signal(true);
+  private socket: WebSocket | null = null;
+  private selection = 0;
+
+  constructor() {
+    this.loadRooms();
+    this.destroyRef.onDestroy(() => {
+      this.selection++;
+      this.socket?.close();
+    });
+  }
+
+  protected loadRooms(): void {
+    const user = this.session.user();
+    if (!user) return;
+    this.loadingRooms.set(true);
+    this.error.set('');
+    this.http
+      .get<ChatRoom[]>('/api/rooms', { params: { userId: user.id } })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (rooms) => {
+          this.rooms.set(rooms);
+          this.loadingRooms.set(false);
+          if (this.selected() && !rooms.some((room) => room.id === this.selected()?.id)) {
+            this.selection++;
+            this.socket?.close();
+            this.socket = null;
+            this.connected.set(false);
+            this.selected.set(null);
+            this.messages.set([]);
+          }
+        },
+        error: () => {
+          this.loadingRooms.set(false);
+          this.error.set('Could not load rooms. Please try again.');
+        },
+      });
+  }
+
+  protected selectRoom(room: ChatRoom): void {
+    const user = this.session.user();
+    if (!user) return;
+    const selection = ++this.selection;
+    this.socket?.close();
+    this.socket = null;
+    this.connected.set(false);
+    this.selected.set(room);
+    this.messages.set([]);
+    this.error.set('');
+    const url = new URL('/chat', window.location.href);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    if (url.port === '4200') url.port = '3333';
+    const socket = new WebSocket(url);
+    this.socket = socket;
+    socket.onopen = () =>
+      socket.send(JSON.stringify({ type: 'join', userId: user.id, roomId: room.id }));
+    socket.onmessage = (event) => {
+      if (selection !== this.selection) return;
+      let data: { type: string; message?: ChatMessageData; error?: string };
+      try {
+        data = JSON.parse(event.data);
+      } catch (error) {
+        console.error('Invalid WebSocket message:', error);
+        this.error.set('Received an invalid message from the server.');
+        return;
+      }
+      if (data.type === 'joined') {
+        this.connected.set(true);
+        this.http
+          .get<ChatMessageData[]>(`/api/rooms/${encodeURIComponent(room.id)}/messages`, {
+            params: { userId: user.id },
+          })
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({
+            next: (history) => {
+              if (selection !== this.selection) return;
+              const live = this.messages();
+              const ids = new Set(history.map((message) => message.id));
+              this.messages.set([...history, ...live.filter((message) => !ids.has(message.id))]);
+            },
+            error: () => {
+              if (selection === this.selection) this.error.set('Could not load message history.');
+            },
+          });
+      } else if (data.type === 'message' && data.message) {
+        const message = data.message;
+        if (!this.messages().some((m) => m.id === message.id)) {
+          this.messages.update((messages) => [...messages, message]);
+        }
+      } else if (data.type === 'error') {
+        this.error.set(data.error || 'The server rejected the request.');
+      } else if (data.type === 'banned') {
+        this.error.set('You have been banned from this room.');
+        this.connected.set(false);
+      }
+    };
+    socket.onerror = () => {
+      if (selection === this.selection) this.error.set('Could not connect to the chat server.');
+    };
+    socket.onclose = () => {
+      if (selection === this.selection) {
+        this.connected.set(false);
+        if (!this.error()) this.error.set('Connection closed. Select the room to reconnect.');
+      }
+    };
+  }
+
+  protected send(text: string): void {
+    if (this.socket?.readyState === WebSocket.OPEN && this.connected()) {
+      this.socket.send(JSON.stringify({ type: 'message', text }));
+    } else {
+      this.error.set('Not connected. Select a room to reconnect.');
+    }
+  }
+
+  protected signOut(): void {
+    this.session.clear();
+    void this.router.navigateByUrl('/login');
+  }
+}

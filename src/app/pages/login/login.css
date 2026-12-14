@@ -1,0 +1,102 @@
+:host {
+  display: block;
+  min-height: 100dvh;
+}
+
+.login-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #f7f7f5;
+}
+
+.login-card {
+  width: min(520px, 100%);
+  min-height: 360px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 54px 64px;
+  background: #ffffff;
+  border: 2px solid #222222;
+  border-radius: 32px;
+  box-shadow: 10px 10px 0 rgba(34, 34, 34, 0.08);
+}
+
+h1 {
+  margin: 0 0 32px;
+  text-align: center;
+  font-size: 28px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+label {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+input,
+button {
+  width: 100%;
+  min-height: 54px;
+  border: 2px solid #222222;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+input {
+  padding: 0 16px;
+  outline: none;
+  font-size: 16px;
+}
+
+input:focus {
+  border-color: #315bd8;
+  box-shadow: 0 0 0 4px rgba(49, 91, 216, 0.12);
+}
+
+button {
+  margin-top: 8px;
+  cursor: pointer;
+  font-size: 17px;
+  font-weight: 750;
+  transition: transform 120ms ease, background 120ms ease;
+}
+
+button:hover:not(:disabled) {
+  background: #f0f3ff;
+  transform: translateY(-1px);
+}
+
+button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.field-error {
+  margin: -4px 0 0;
+  color: #b42318;
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .login-page {
+    align-items: start;
+    padding: 16px;
+  }
+
+  .login-card {
+    min-height: 320px;
+    margin-top: 10vh;
+    padding: 40px 24px;
+    border-radius: 24px;
+  }
+}

@@ -1,0 +1,5 @@
+<form (submit)="$event.preventDefault(); submit()">
+  <label for="message" class="visually-hidden">Message</label>
+  <input id="message" type="text" placeholder="Write a message" [formControl]="text" [readOnly]="!enabled()" />
+  <button type="submit" [disabled]="!enabled() || !text.value.trim()">Send</button>
+</form>

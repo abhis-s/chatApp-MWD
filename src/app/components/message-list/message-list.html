@@ -1,0 +1,7 @@
+<div class="messages" aria-label="Messages" aria-live="polite">
+  @for (message of messages(); track message.id) {
+    <app-chat-message [message]="message" [own]="message.senderId === userId()" />
+  } @empty {
+    <p>No messages yet. Start the conversation!</p>
+  }
+</div>

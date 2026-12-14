@@ -1,0 +1,10 @@
+<nav aria-label="Rooms">
+  <h2>Rooms</h2>
+  @for (room of rooms(); track room.id) {
+    <button type="button" [class.selected]="room.id === selectedId()"
+      [attr.aria-current]="room.id === selectedId() ? 'true' : null"
+      (click)="selectRoom.emit(room)">{{ room.name }}</button>
+  } @empty {
+    <p>You are not a participant in any rooms yet.</p>
+  }
+</nav>
