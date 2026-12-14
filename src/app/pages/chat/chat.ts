@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { ChatMessageData, ChatRoom, ChatUser } from '../../chat.models';
+import { ChatMessageData, ChatRoom, ChatUser, ClientBanRecord } from '../../chat.models';
 import { SessionService } from '../../session.service';
 import { ChatComposer } from '../../components/chat-composer/chat-composer';
 import { MessageList } from '../../components/message-list/message-list';
@@ -107,6 +107,12 @@ export class Chat {
     const roomId = this.joinRoomId().trim();
     if (!roomId) return;
 
+    const localBan = this.session.getBan(user.username, roomId);
+    if (localBan) {
+      this.error.set(`You are banned from this room: ${localBan.reason}`);
+      return;
+    }
+
     this.joining.set(true);
     this.error.set('');
     this.http
@@ -125,6 +131,9 @@ export class Chat {
         },
         error: (err: HttpErrorResponse) => {
           this.joining.set(false);
+          if (err.status === 403 && err.error?.ban?.banId) {
+            this.session.saveBan(err.error.ban as ClientBanRecord);
+          }
           this.error.set(err.error?.error ?? 'Could not join room. Check the Room ID and try again.');
         },
       });
@@ -133,6 +142,11 @@ export class Chat {
   protected selectRoom(room: ChatRoom): void {
     const user = this.session.user();
     if (!user) return;
+    const localBan = this.session.getBan(user.username, room.id);
+    if (localBan) {
+      this.error.set(`You are banned from this room: ${localBan.reason}`);
+      return;
+    }
     const selection = ++this.selection;
     this.socket?.close();
     this.socket = null;
@@ -150,7 +164,13 @@ export class Chat {
       socket.send(JSON.stringify({ type: 'join', userId: user.id, roomId: room.id }));
     socket.onmessage = (event) => {
       if (selection !== this.selection) return;
-      let data: { type: string; message?: ChatMessageData; participantIds?: string[]; error?: string };
+      let data: {
+        type: string;
+        message?: ChatMessageData;
+        participantIds?: string[];
+        ban?: ClientBanRecord;
+        error?: string;
+      };
       try {
         data = JSON.parse(event.data);
       } catch (error) {
@@ -194,9 +214,19 @@ export class Chat {
       } else if (data.type === 'error') {
         this.error.set(data.error || 'The server rejected the request.');
       } else if (data.type === 'banned') {
-        this.error.set('You have been banned from this room.');
+        if (data.ban?.banId) {
+          this.session.saveBan(data.ban);
+        }
+        this.error.set(
+          data.ban?.reason
+            ? `You have been banned from this room: ${data.ban.reason}`
+            : 'You have been banned from this room.'
+        );
         this.connected.set(false);
         this.onlineUserIds.set([]);
+        this.rooms.update((rooms) =>
+          data.ban?.roomId === 'GLOBAL' ? [] : rooms.filter((r) => r.id !== room.id)
+        );
       }
     };
     socket.onerror = () => {

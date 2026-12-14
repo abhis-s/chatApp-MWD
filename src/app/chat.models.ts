@@ -29,3 +29,11 @@ export interface ChatBan {
   bannedAt: string;
   reason: string;
 }
+
+export interface ClientBanRecord {
+  banId: string;
+  username: string;
+  roomId: string;
+  bannedAt: string;
+  reason: string;
+}

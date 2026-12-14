@@ -283,6 +283,79 @@ describe('login and chat flow', () => {
     expect(headerText).toContain('Admin');
   });
 
+  it('persists WebSocket ban in localStorage and blocks local rejoin', async () => {
+    TestBed.inject(SessionService).setUser(user);
+    const harness = await RouterTestingHarness.create('/chat');
+    http.expectOne('/api/rooms?userId=user-1').flush([room]);
+    harness.detectChanges();
+
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('nav button')!.click();
+    const socket = FakeSocket.instances[0];
+    socket.onopen?.();
+    socket.receive({
+      type: 'banned',
+      ban: {
+        banId: 'ban-1',
+        username: 'Alice',
+        roomId: 'room-1',
+        bannedAt: '2026-12-14T05:00:00Z',
+        reason: 'Spam',
+      },
+    });
+    harness.detectChanges();
+
+    const stored = JSON.parse(localStorage.getItem('chat_bans') || '[]');
+    expect(stored.some((b: { banId: string }) => b.banId === 'ban-1')).toBe(true);
+    expect(harness.routeNativeElement?.textContent).toContain('Spam');
+    expect(harness.routeNativeElement!.querySelectorAll('nav button').length).toBe(0);
+
+    const joinInput = harness.routeNativeElement!.querySelector<HTMLInputElement>('#join-room-id')!;
+    joinInput.value = 'room-1';
+    joinInput.dispatchEvent(new Event('input'));
+    harness.routeNativeElement!.querySelector('form.join-room')!.dispatchEvent(new Event('submit'));
+    harness.detectChanges();
+
+    http.expectNone('/api/rooms/room-1/join');
+    expect(harness.routeNativeElement?.textContent).toContain('Spam');
+  });
+
+  it('persists 403 join ban payload and enforces global ban locally', async () => {
+    TestBed.inject(SessionService).setUser(user);
+    const harness = await RouterTestingHarness.create('/chat');
+    http.expectOne('/api/rooms?userId=user-1').flush([]);
+    harness.detectChanges();
+
+    const joinInput = harness.routeNativeElement!.querySelector<HTMLInputElement>('#join-room-id')!;
+    joinInput.value = 'room-1';
+    joinInput.dispatchEvent(new Event('input'));
+    harness.routeNativeElement!.querySelector('form.join-room')!.dispatchEvent(new Event('submit'));
+
+    http.expectOne('/api/rooms/room-1/join').flush(
+      {
+        error: 'user is banned from this room',
+        ban: {
+          banId: 'ban-2',
+          username: 'Alice',
+          roomId: 'GLOBAL',
+          bannedAt: '2026-12-14T05:00:00Z',
+          reason: 'Global violation',
+        },
+      },
+      { status: 403, statusText: 'Forbidden' }
+    );
+    harness.detectChanges();
+
+    expect(localStorage.getItem('chat_bans')).toContain('ban-2');
+
+    joinInput.value = 'room-2';
+    joinInput.dispatchEvent(new Event('input'));
+    harness.routeNativeElement!.querySelector('form.join-room')!.dispatchEvent(new Event('submit'));
+    harness.detectChanges();
+
+    http.expectNone('/api/rooms/room-2/join');
+    expect(harness.routeNativeElement?.textContent).toContain('Global violation');
+  });
+
   it('clears the session and returns to login on sign out', async () => {
     TestBed.inject(SessionService).setUser(user);
     const harness = await RouterTestingHarness.create('/chat');
