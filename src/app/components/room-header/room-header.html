@@ -4,4 +4,7 @@
     <code>{{ roomId() }}</code>
     <button type="button" (click)="copyRoomId()">{{ copied() ? 'Copied' : 'Copy ID' }}</button>
   </div>
+  <div class="presence">
+    Online ({{ onlineUsers().length }}): {{ onlineUsers().length ? onlineUsers().join(', ') : 'none' }}
+  </div>
 </header>

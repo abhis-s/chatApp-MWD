@@ -239,6 +239,50 @@ describe('login and chat flow', () => {
     expect(harness.routeNativeElement?.textContent).toContain('Spam');
   });
 
+  it('updates user avatar via PATCH /api/users/:userId', async () => {
+    TestBed.inject(SessionService).setUser(user);
+    const harness = await RouterTestingHarness.create('/chat');
+    http.expectOne('/api/rooms?userId=user-1').flush([]);
+    harness.detectChanges();
+
+    const select = harness.routeNativeElement!.querySelector<HTMLSelectElement>('#avatar-select')!;
+    select.value = 'fox';
+    select.dispatchEvent(new Event('change'));
+
+    const req = http.expectOne('/api/users/user-1');
+    expect(req.request.method).toBe('PATCH');
+    expect(req.request.body).toEqual({ avatar: 'fox' });
+    req.flush({ ...user, avatar: 'fox' });
+    harness.detectChanges();
+
+    expect(TestBed.inject(SessionService).user()?.avatar).toBe('fox');
+  });
+
+  it('displays sender avatars on messages and live participants in room header', async () => {
+    TestBed.inject(SessionService).setUser(user);
+    const harness = await RouterTestingHarness.create('/chat');
+    http.expectOne('/api/rooms?userId=user-1').flush([room]);
+    harness.detectChanges();
+
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('nav button')!.click();
+    const socket = FakeSocket.instances[0];
+    socket.onopen?.();
+    socket.receive({ type: 'joined' });
+    http
+      .expectOne('/api/rooms/room-1/messages?userId=user-1')
+      .flush([{ ...history, senderAvatar: 'fox' }]);
+
+    socket.receive({ type: 'participants', roomId: 'room-1', participantIds: ['user-1', 'admin-1'] });
+    http.expectOne('/api/users').flush([user, adminUser]);
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement!.querySelector('app-chat-message .avatar')?.textContent).toContain('fox');
+    const headerText = harness.routeNativeElement!.querySelector('app-room-header')?.textContent ?? '';
+    expect(headerText).toContain('Online (2)');
+    expect(headerText).toContain('Alice');
+    expect(headerText).toContain('Admin');
+  });
+
   it('clears the session and returns to login on sign out', async () => {
     TestBed.inject(SessionService).setUser(user);
     const harness = await RouterTestingHarness.create('/chat');

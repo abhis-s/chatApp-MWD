@@ -3,6 +3,19 @@
     <div class="identity">
       <strong>Chat</strong>
       <span>{{ session.user()?.username }}</span>
+      <label class="avatar-picker" for="avatar-select">
+        Avatar
+        <select
+          id="avatar-select"
+          [value]="session.user()?.avatar ?? 'default'"
+          (change)="updateAvatar($any($event.target).value)"
+          [disabled]="updatingAvatar()"
+        >
+          @for (opt of avatarOptions; track opt) {
+            <option [value]="opt">{{ opt }}</option>
+          }
+        </select>
+      </label>
       @if (session.user()?.role === 'admin') {
         <a class="admin-link" routerLink="/admin">Admin Panel</a>
       }
@@ -31,7 +44,7 @@
   </aside>
   <section class="conversation" aria-label="Conversation">
     @if (selected(); as room) {
-      <app-room-header [name]="room.name" [roomId]="room.id" />
+      <app-room-header [name]="room.name" [roomId]="room.id" [onlineUsers]="onlineLabels()" />
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <app-message-list [messages]="messages()" [userId]="session.user()?.id ?? ''" />
       <app-chat-composer [enabled]="connected()" (sendMessage)="send($event)" />

@@ -1,8 +1,8 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { ChatMessageData, ChatRoom } from '../../chat.models';
+import { ChatMessageData, ChatRoom, ChatUser } from '../../chat.models';
 import { SessionService } from '../../session.service';
 import { ChatComposer } from '../../components/chat-composer/chat-composer';
 import { MessageList } from '../../components/message-list/message-list';
@@ -26,6 +26,18 @@ export class Chat {
   protected readonly connected = signal(false);
   protected readonly error = signal('');
   protected readonly loadingRooms = signal(true);
+  protected readonly avatarOptions = ['default', 'fox', 'panda', 'cat', 'wolf', 'admin'];
+  protected readonly updatingAvatar = signal(false);
+  protected readonly onlineUserIds = signal<string[]>([]);
+  private readonly knownUsers = signal<ChatUser[]>([]);
+  protected readonly onlineLabels = computed(() => {
+    const users = this.knownUsers();
+    const current = this.session.user();
+    return this.onlineUserIds().map((id) => {
+      const found = (current?.id === id ? current : undefined) ?? users.find((u) => u.id === id);
+      return found ? `${found.username} (${found.avatar})` : id;
+    });
+  });
   protected readonly joinRoomId = signal('');
   protected readonly joining = signal(false);
   private socket: WebSocket | null = null;
@@ -58,11 +70,33 @@ export class Chat {
             this.connected.set(false);
             this.selected.set(null);
             this.messages.set([]);
+            this.onlineUserIds.set([]);
           }
         },
         error: () => {
           this.loadingRooms.set(false);
           this.error.set('Could not load rooms. Please try again.');
+        },
+      });
+  }
+
+  protected updateAvatar(avatar: string): void {
+    const user = this.session.user();
+    if (!user || this.updatingAvatar() || avatar === user.avatar) return;
+
+    this.updatingAvatar.set(true);
+    this.error.set('');
+    this.http
+      .patch<ChatUser>(`/api/users/${encodeURIComponent(user.id)}`, { avatar })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => {
+          this.updatingAvatar.set(false);
+          this.session.setUser(updated);
+        },
+        error: (err: HttpErrorResponse) => {
+          this.updatingAvatar.set(false);
+          this.error.set(err.error?.error ?? 'Could not update avatar.');
         },
       });
   }
@@ -105,6 +139,7 @@ export class Chat {
     this.connected.set(false);
     this.selected.set(room);
     this.messages.set([]);
+    this.onlineUserIds.set([]);
     this.error.set('');
     const url = new URL('/chat', window.location.href);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -115,7 +150,7 @@ export class Chat {
       socket.send(JSON.stringify({ type: 'join', userId: user.id, roomId: room.id }));
     socket.onmessage = (event) => {
       if (selection !== this.selection) return;
-      let data: { type: string; message?: ChatMessageData; error?: string };
+      let data: { type: string; message?: ChatMessageData; participantIds?: string[]; error?: string };
       try {
         data = JSON.parse(event.data);
       } catch (error) {
@@ -141,6 +176,16 @@ export class Chat {
               if (selection === this.selection) this.error.set('Could not load message history.');
             },
           });
+      } else if (data.type === 'participants' && Array.isArray(data.participantIds)) {
+        this.onlineUserIds.set(data.participantIds);
+        this.http
+          .get<ChatUser[]>('/api/users')
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe({
+            next: (users) => {
+              if (selection === this.selection) this.knownUsers.set(users);
+            },
+          });
       } else if (data.type === 'message' && data.message) {
         const message = data.message;
         if (!this.messages().some((m) => m.id === message.id)) {
@@ -151,6 +196,7 @@ export class Chat {
       } else if (data.type === 'banned') {
         this.error.set('You have been banned from this room.');
         this.connected.set(false);
+        this.onlineUserIds.set([]);
       }
     };
     socket.onerror = () => {
@@ -159,6 +205,7 @@ export class Chat {
     socket.onclose = () => {
       if (selection === this.selection) {
         this.connected.set(false);
+        this.onlineUserIds.set([]);
         if (!this.error()) this.error.set('Connection closed. Select the room to reconnect.');
       }
     };
