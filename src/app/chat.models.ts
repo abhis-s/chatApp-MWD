@@ -21,3 +21,11 @@ export interface ChatMessageData {
   text: string;
   timestamp: string;
 }
+
+export interface ChatBan {
+  id: string;
+  username: string;
+  roomId: string;
+  bannedAt: string;
+  reason: string;
+}

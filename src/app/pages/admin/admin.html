@@ -1,0 +1,142 @@
+<main class="admin-layout">
+  <header class="topbar">
+    <div>
+      <h1>Admin Panel</h1>
+      <span class="user-badge">{{ session.user()?.username }}</span>
+    </div>
+    <nav class="actions" aria-label="Admin navigation">
+      <a class="nav-link" routerLink="/chat">Back to Chat</a>
+      <button type="button" (click)="refreshAll()">Refresh</button>
+      <button type="button" (click)="signOut()">Sign out</button>
+    </nav>
+  </header>
+
+  @if (status()) {
+    <p class="status" role="status">{{ status() }}</p>
+  }
+  @if (error()) {
+    <p class="error" role="alert">{{ error() }}</p>
+  }
+
+  <div class="panels">
+    <section class="panel" aria-label="Rooms">
+      <h2>Rooms</h2>
+      <form class="create-room" (submit)="$event.preventDefault(); createRoom()">
+        <label for="room-name">New room name</label>
+        <div class="row">
+          <input
+            id="room-name"
+            type="text"
+            placeholder="e.g. General"
+            [value]="roomName()"
+            (input)="roomName.set($any($event.target).value)"
+            [disabled]="creatingRoom()"
+          />
+          <button type="submit" [disabled]="creatingRoom() || !roomName().trim()">Create room</button>
+        </div>
+      </form>
+
+      <ul class="item-list">
+        @for (room of rooms(); track room.id) {
+          <li>
+            <div>
+              <strong>{{ room.name }}</strong>
+              <code>{{ room.id }}</code>
+              <span class="meta">{{ room.participantIds.length }} member(s)</span>
+            </div>
+            <button type="button" (click)="copyRoomId(room.id)">
+              {{ copiedRoomId() === room.id ? 'Copied' : 'Copy ID' }}
+            </button>
+          </li>
+        } @empty {
+          <li class="empty">No rooms created yet.</li>
+        }
+      </ul>
+    </section>
+
+    <section class="panel" aria-label="Users">
+      <h2>Users</h2>
+      <ul class="item-list">
+        @for (user of users(); track user.id) {
+          <li>
+            <div>
+              <strong>{{ user.username }}</strong>
+              <span class="meta">Avatar: {{ user.avatar }} | Role: {{ user.role }}</span>
+            </div>
+            <span class="presence" [class.online]="user.isOnline">
+              {{ user.isOnline ? 'Online' : 'Offline' }}
+            </span>
+          </li>
+        } @empty {
+          <li class="empty">No registered users.</li>
+        }
+      </ul>
+    </section>
+
+    <section class="panel moderation" aria-label="Moderation">
+      <h2>Moderation &amp; Bans</h2>
+      <form class="ban-user" (submit)="$event.preventDefault(); banUser()">
+        <div class="field">
+          <label for="ban-username">Username</label>
+          <input
+            id="ban-username"
+            type="text"
+            list="user-suggestions"
+            placeholder="Username to ban"
+            [value]="banUsername()"
+            (input)="banUsername.set($any($event.target).value)"
+            [disabled]="banning()"
+          />
+          <datalist id="user-suggestions">
+            @for (user of users(); track user.id) {
+              <option [value]="user.username"></option>
+            }
+          </datalist>
+        </div>
+
+        <div class="field">
+          <label for="ban-room">Scope / Room</label>
+          <select
+            id="ban-room"
+            [value]="banRoomId()"
+            (change)="banRoomId.set($any($event.target).value)"
+            [disabled]="banning()"
+          >
+            <option value="GLOBAL">GLOBAL (All rooms)</option>
+            @for (room of rooms(); track room.id) {
+              <option [value]="room.id">{{ room.name }} ({{ room.id }})</option>
+            }
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="ban-reason">Reason (optional)</label>
+          <input
+            id="ban-reason"
+            type="text"
+            placeholder="Reason"
+            [value]="banReason()"
+            (input)="banReason.set($any($event.target).value)"
+            [disabled]="banning()"
+          />
+        </div>
+
+        <button type="submit" [disabled]="banning() || !banUsername().trim()">Ban user</button>
+      </form>
+
+      <ul class="item-list">
+        @for (ban of bans(); track ban.id) {
+          <li>
+            <div>
+              <strong>{{ ban.username }}</strong>
+              <span class="meta">Scope: {{ ban.roomId }} | Reason: {{ ban.reason }}</span>
+            </div>
+            <time class="meta" [attr.datetime]="ban.bannedAt">{{ ban.bannedAt | date:'short' }}</time>
+          </li>
+        } @empty {
+          <li class="empty">No active bans.</li>
+        }
+      </ul>
+    </section>
+  </div>
+</main>

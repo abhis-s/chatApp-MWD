@@ -3,6 +3,9 @@
     <div class="identity">
       <strong>Chat</strong>
       <span>{{ session.user()?.username }}</span>
+      @if (session.user()?.role === 'admin') {
+        <a class="admin-link" routerLink="/admin">Admin Panel</a>
+      }
       <button type="button" (click)="signOut()">Sign out</button>
     </div>
     <form class="join-room" (submit)="$event.preventDefault(); joinRoom()">

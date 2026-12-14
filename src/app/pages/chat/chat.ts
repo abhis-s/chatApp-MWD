@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ChatMessageData, ChatRoom } from '../../chat.models';
 import { SessionService } from '../../session.service';
 import { ChatComposer } from '../../components/chat-composer/chat-composer';
@@ -11,7 +11,7 @@ import { RoomList } from '../../components/room-list/room-list';
 
 @Component({
   selector: 'app-chat',
-  imports: [RoomList, RoomHeader, MessageList, ChatComposer],
+  imports: [RouterLink, RoomList, RoomHeader, MessageList, ChatComposer],
   templateUrl: './chat.html',
   styleUrl: './chat.css',
 })

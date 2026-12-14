@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from './app.routes';
 import { SessionService } from './session.service';
 
+const adminUser = { id: 'admin-1', username: 'Admin', avatar: 'default', isOnline: false, role: 'admin' as const };
 const user = { id: 'user-1', username: 'Alice', avatar: 'default', isOnline: false, role: 'user' as const };
 const room = { id: 'room-1', name: 'General', participantIds: [user.id] };
 const history = { id: 'msg-1', roomId: room.id, senderId: user.id, senderUsername: 'Alice', senderAvatar: 'default', text: 'Hello', timestamp: '2026-01-01T10:00:00Z' };
@@ -162,6 +163,80 @@ describe('login and chat flow', () => {
 
     expect(harness.routeNativeElement?.textContent).toContain('user is banned from this room');
     expect(FakeSocket.instances.length).toBe(0);
+  });
+
+  it('redirects non-admin users from /admin to /chat and hides Admin Panel link', async () => {
+    TestBed.inject(SessionService).setUser(user);
+    const harness = await RouterTestingHarness.create('/admin');
+    expect(TestBed.inject(Router).url).toBe('/chat');
+    http.expectOne('/api/rooms?userId=user-1').flush([]);
+    harness.detectChanges();
+    expect(harness.routeNativeElement!.querySelector('.admin-link')).toBeNull();
+  });
+
+  it('shows Admin Panel link for admins, loads /admin, and creates rooms', async () => {
+    TestBed.inject(SessionService).setUser(adminUser);
+    const harness = await RouterTestingHarness.create('/chat');
+    http.expectOne('/api/rooms?userId=admin-1').flush([]);
+    harness.detectChanges();
+    expect(harness.routeNativeElement!.querySelector('.admin-link')?.textContent).toContain('Admin Panel');
+
+    await harness.navigateByUrl('/admin');
+    http.expectOne('/api/rooms?userId=admin-1').flush([]);
+    http.expectOne('/api/users').flush([adminUser, user]);
+    http.expectOne('/api/bans?adminId=admin-1').flush([]);
+    harness.detectChanges();
+
+    const nameInput = harness.routeNativeElement!.querySelector<HTMLInputElement>('#room-name')!;
+    nameInput.value = 'General';
+    nameInput.dispatchEvent(new Event('input'));
+    harness.routeNativeElement!.querySelector('form.create-room')!.dispatchEvent(new Event('submit'));
+
+    const req = http.expectOne('/api/rooms');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ name: 'General', adminId: 'admin-1' });
+    req.flush({ id: 'room-99', name: 'General', participantIds: [] });
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement?.textContent).toContain('General');
+    expect(harness.routeNativeElement?.textContent).toContain('room-99');
+  });
+
+  it('allows admins to ban users and updates the bans list', async () => {
+    TestBed.inject(SessionService).setUser(adminUser);
+    const harness = await RouterTestingHarness.create('/admin');
+    http.expectOne('/api/rooms?userId=admin-1').flush([room]);
+    http.expectOne('/api/users').flush([adminUser, user]);
+    http.expectOne('/api/bans?adminId=admin-1').flush([]);
+    harness.detectChanges();
+
+    const usernameInput = harness.routeNativeElement!.querySelector<HTMLInputElement>('#ban-username')!;
+    usernameInput.value = 'Alice';
+    usernameInput.dispatchEvent(new Event('input'));
+
+    const reasonInput = harness.routeNativeElement!.querySelector<HTMLInputElement>('#ban-reason')!;
+    reasonInput.value = 'Spam';
+    reasonInput.dispatchEvent(new Event('input'));
+
+    harness.routeNativeElement!.querySelector('form.ban-user')!.dispatchEvent(new Event('submit'));
+
+    const banReq = http.expectOne('/api/bans');
+    expect(banReq.request.method).toBe('POST');
+    expect(banReq.request.body).toEqual({ adminId: 'admin-1', username: 'Alice', roomId: 'GLOBAL', reason: 'Spam' });
+    banReq.flush({
+      id: 'ban-1',
+      username: 'Alice',
+      roomId: 'GLOBAL',
+      bannedAt: '2026-12-14T05:00:00Z',
+      reason: 'Spam',
+    });
+
+    http.expectOne('/api/rooms?userId=admin-1').flush([{ ...room, participantIds: [] }]);
+    http.expectOne('/api/users').flush([adminUser, user]);
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement?.textContent).toContain('Alice');
+    expect(harness.routeNativeElement?.textContent).toContain('Spam');
   });
 
   it('clears the session and returns to login on sign out', async () => {
