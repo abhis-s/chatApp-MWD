@@ -2,9 +2,70 @@
   <aside class="sidebar">
     <div class="identity">
       <strong>Chat</strong>
+      <img class="profile-avatar" [src]="avatarImage(session.user()?.avatar ?? '')" [attr.title]="'Avatar: ' + session.user()?.avatar" alt="" />
       <span>{{ session.user()?.username }}</span>
       <button type="button" (click)="signOut()">Sign out</button>
+      <fieldset class="avatar-picker">
+        <legend>Change avatar</legend>
+        <div class="avatar-options">
+          @for (avatar of avatars; track avatar.id) {
+            <button
+              class="avatar-option"
+              type="button"
+              [class.selected]="session.user()?.avatar === avatar.id"
+              [attr.aria-pressed]="session.user()?.avatar === avatar.id"
+              [attr.aria-label]="avatar.label"
+              [disabled]="updatingAvatar()"
+              (click)="updateAvatar(avatar.id)"
+            ><img [src]="avatar.image" alt="" /></button>
+          }
+        </div>
+      </fieldset>
+      @if (updatingAvatar()) { <p class="avatar-status" role="status">Saving avatar...</p> }
+      @if (avatarError()) { <p class="avatar-error" role="alert">{{ avatarError() }}</p> }
     </div>
+    @if (session.isAdmin()) {
+      <section class="room-tools" aria-labelledby="room-tools-title">
+        <h2 id="room-tools-title">Room management</h2>
+        <form [formGroup]="createRoomForm" (ngSubmit)="createRoom()">
+          <label for="new-room-name">Create a room</label>
+          <input id="new-room-name" type="text" maxlength="60" placeholder="Room name" formControlName="name" />
+          <button type="submit" [disabled]="isCreatingRoom()">
+            {{ isCreatingRoom() ? 'Creating...' : 'Create room' }}
+          </button>
+        </form>
+        <label for="managed-room">Add participants</label>
+        <select id="managed-room" [value]="managedRoomId()" (change)="onManagedRoomChange($event)">
+          <option value="">Choose a room you created</option>
+          @for (room of ownedRooms(); track room.id) {
+            <option [value]="room.id">{{ room.name }}</option>
+          }
+        </select>
+        @if (managedRoom(); as room) {
+          <form [formGroup]="addParticipantForm" (ngSubmit)="addParticipant()">
+            <label for="new-participant">Add participant to {{ room.name }}</label>
+            <select id="new-participant" formControlName="userId">
+              <option value="">Choose a user</option>
+              @for (user of availableParticipants(); track user.id) {
+                <option [value]="user.id">{{ user.username }}</option>
+              }
+            </select>
+            <button type="submit" [disabled]="isUpdatingParticipants() || availableParticipants().length === 0">
+              Add participant
+            </button>
+          </form>
+        }
+        @if (roomFeedback()) { <p class="success" role="status">{{ roomFeedback() }}</p> }
+        @if (roomError()) { <p class="error" role="alert">{{ roomError() }}</p> }
+      </section>
+      <app-admin-panel
+        [rooms]="rooms()"
+        [users]="adminUsers()"
+        [usersLoading]="adminLoading()"
+        [usersError]="adminError()"
+        (userBanned)="onUserBanned()"
+      />
+    }
     @if (loadingRooms()) {
       <p>Loading rooms...</p>
     } @else {
@@ -14,7 +75,8 @@
   </aside>
   <section class="conversation" aria-label="Conversation">
     @if (selected(); as room) {
-      <app-room-header [name]="room.name" />
+      <app-room-header [name]="room.name" [participants]="participantNames(room)" />
+      @if (headerUsersError()) { <p class="error" role="alert">{{ headerUsersError() }}</p> }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <app-message-list [messages]="messages()" [userId]="session.user()?.id ?? ''" />
       <app-chat-composer [enabled]="connected()" (sendMessage)="send($event)" />

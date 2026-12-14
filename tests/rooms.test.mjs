@@ -46,11 +46,35 @@ test('room listing returns all rooms for admins and only joined rooms for other 
     assert.ok(response.ok, `POST ${path}: ${response.status}`);
     return response.json();
   };
-  const admin = await post('/api/login', { username: 'Admin' });
-  const alice = await post('/api/login', { username: 'Alice' });
+  const admin = await post('/api/login', { username: 'Admin', avatar: 'gorilla' });
+  assert.equal(admin.avatar, 'gorilla');
+  const alice = await post('/api/login', { username: 'Alice', avatar: 'boar' });
+  assert.equal(alice.avatar, 'boar');
+  assert.equal((await post('/api/login', { username: 'Alice', avatar: 'capybara' })).avatar, 'capybara');
   const bob = await post('/api/login', { username: 'Bob' });
+  assert.equal(bob.avatar, 'boar');
+  const updatedAvatar = await fetch(`${base}/api/users/${bob.id}`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ avatar: 'panda' }),
+  });
+  assert.equal(updatedAvatar.status, 200);
+  assert.equal((await updatedAvatar.json()).avatar, 'panda');
+  assert.equal((await post('/api/login', { username: 'Bob' })).avatar, 'panda');
+  const invalidAvatar = await fetch(`${base}/api/login`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'Invalid', avatar: 'https://example.com/avatar.png' }),
+  });
+  assert.equal(invalidAvatar.status, 400);
   const first = await post('/api/rooms', { name: 'Alice room', adminId: admin.id });
   const second = await post('/api/rooms', { name: 'Bob room', adminId: admin.id });
+  assert.equal(first.createdByAdminId, admin.id);
+  const nonCreatorAdd = await fetch(`${base}/api/rooms/${first.id}/join`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ adminId: bob.id, userId: alice.id }),
+  });
+  assert.equal(nonCreatorAdd.status, 403);
+  const added = await post(`/api/rooms/${first.id}/join`, { adminId: admin.id, userId: alice.id });
+  assert.ok(added.participantIds.includes(alice.id));
   await post(`/api/rooms/${first.id}/join`, { userId: alice.id });
   await post(`/api/rooms/${second.id}/join`, { userId: bob.id });
   const list = async user => {
@@ -128,4 +152,5 @@ test('room listing returns all rooms for admins and only joined rooms for other 
   const bannedJoin = receive(bannedSocket, 'error');
   bannedSocket.send(JSON.stringify({ type: 'join', userId: admin.id, roomId: first.id }));
   assert.match((await bannedJoin).error, /banned/);
+
 });

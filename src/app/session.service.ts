@@ -15,6 +15,10 @@ export class SessionService {
     this.user.set(null);
   }
 
+  isAdmin(): boolean {
+    return this.user()?.role === 'admin';
+  }
+
   private readUser(): ChatUser | null {
     const stored = localStorage.getItem('user');
     if (!stored) return null;

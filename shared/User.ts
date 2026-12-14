@@ -10,7 +10,7 @@ export class User {
     constructor(
         id: string,
         username: string,
-        avatar: string = 'default',
+        avatar: string = 'boar',
         isOnline: boolean = true,
         role: UserRole = 'user'
     ) {

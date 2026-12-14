@@ -8,4 +8,5 @@ import { Component, input } from '@angular/core';
 })
 export class RoomHeader {
   readonly name = input.required<string>();
+  readonly participants = input.required<string[]>();
 }

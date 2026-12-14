@@ -4,10 +4,28 @@
 .identity { display: grid; gap: .5rem; padding-bottom: 1rem; border-bottom: 1px solid #ddd; overflow-wrap: anywhere; }
 .identity strong { font-size: 1.4rem; }
 .identity button, .refresh { align-self: start; padding: .4rem .6rem; border: 1px solid #888; border-radius: .4rem; background: white; cursor: pointer; }
+.profile-avatar { width: 2.5rem; height: 2.5rem; border-radius: 50%; background: #dce2f6; object-fit: cover; }
+.avatar-picker { min-width: 0; margin: .25rem 0 0; padding: 0; border: 0; }
+.avatar-picker legend { margin-bottom: .5rem; font-size: .85rem; font-weight: 700; }
+.avatar-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.identity .avatar-option { width: 100%; padding: 0; overflow: hidden; border: 2px solid #888; }
+.identity .avatar-option img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.identity .avatar-option.selected { border-color: #315bd8; box-shadow: 0 0 0 2px #315bd8; }
+.identity .avatar-option:disabled { cursor: wait; opacity: .65; }
+.avatar-status, .avatar-error { margin: 0; font-size: .85rem; }
+.avatar-error { color: #b42318; }
+.room-tools { display: grid; gap: .6rem; padding-bottom: 1rem; border-bottom: 1px solid #ddd; }
+.room-tools h2, .room-tools h3 { margin: 0; }
+.room-tools form { display: grid; gap: .4rem; }
+.room-tools label { font-size: .85rem; font-weight: 700; }
+.room-tools input, .room-tools select { min-width: 0; width: 100%; padding: .45rem; border: 1px solid #888; border-radius: .35rem; background: white; }
+.room-tools form button { padding: .4rem .5rem; border: 1px solid #888; border-radius: .4rem; background: white; cursor: pointer; }
+.room-tools button:disabled { cursor: wait; opacity: .65; }
 .conversation { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
 app-message-list { flex: 1; }
 .empty { margin: auto; padding: 1rem; color: #555; text-align: center; }
 .error { margin: .75rem 1rem; color: #b42318; }
+.success { color: #18794e; }
 @media (max-width: 600px) {
   :host { padding: .5rem; }
   .chat-layout { grid-template-columns: minmax(7rem, 35%) minmax(0, 1fr); height: calc(100dvh - 1rem); border-radius: 1rem; }

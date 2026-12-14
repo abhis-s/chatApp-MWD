@@ -8,6 +8,7 @@ import { User } from '../shared/User.js';
 import { Room } from '../shared/Room.js';
 import { Message } from '../shared/Message.js';
 import { Ban } from '../shared/Ban.js';
+import { isAvatarId } from '../shared/avatars.js';
 
 // One file stores durable data, including room membership. Online status is rebuilt on connection.
 const dataFile = resolve(process.env['CHAT_DATA_FILE'] || 'data/chat.json');
@@ -81,12 +82,16 @@ const validText = (value: unknown): value is string => typeof value === 'string'
 
 // Find or create a user by username; the first user is an admin. This is not password authentication.
 app.post('/api/login', (req, res) => {
-    const { username } = req.body ?? {};
+    const { username, avatar } = req.body ?? {};
     if (!validText(username)) { res.status(400).json({ error: 'username is required' }); return; }
+    if (avatar !== undefined && !isAvatarId(avatar)) { res.status(400).json({ error: 'avatar is not available' }); return; }
     let user = data.users.find(item => item.username.toLowerCase() === username.trim().toLowerCase());
     if (!user) {
-        user = new User(randomUUID(), username.trim(), 'default', false, data.users.length === 0 ? 'admin' : 'user');
+        user = new User(randomUUID(), username.trim(), avatar ?? 'boar', false, data.users.length === 0 ? 'admin' : 'user');
         data.users.push(user);
+        save();
+    } else if (avatar !== undefined && user.avatar !== avatar) {
+        user.setAvatar(avatar);
         save();
     }
     res.json(user);
@@ -97,8 +102,8 @@ app.get('/api/users', (_req, res) => res.json(data.users));
 app.patch('/api/users/:userId', (req, res) => {
     const user = findUser(req.params.userId);
     if (!user) { res.status(404).json({ error: 'user not found' }); return; }
-    if (!validText(req.body?.avatar)) { res.status(400).json({ error: 'avatar is required' }); return; }
-    user.setAvatar(req.body.avatar.trim());
+    if (!isAvatarId(req.body?.avatar)) { res.status(400).json({ error: 'avatar is not available' }); return; }
+    user.setAvatar(req.body.avatar);
     save();
     res.json(user);
 });
@@ -124,6 +129,12 @@ app.post('/api/rooms/:roomId/join', (req, res) => {
     const room = findRoom(req.params.roomId);
     const user = findUser(req.body?.userId);
     if (!room || !user) { res.status(404).json({ error: 'room or user not found' }); return; }
+    if (req.body?.adminId !== undefined) {
+        const admin = findUser(req.body.adminId);
+        if (!admin?.isAdmin() || room.createdByAdminId !== admin.id) {
+            res.status(403).json({ error: 'room creator admin required' }); return;
+        }
+    }
     const activeBan = findBan(user, room);
     if (activeBan) { res.status(403).json({ error: 'user is banned from this room', ban: activeBan.toClientStorage() }); return; }
     if (room.addParticipant(user.id)) save();

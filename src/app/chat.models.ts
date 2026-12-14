@@ -1,3 +1,5 @@
+export { AVATARS, avatarImage } from '../../shared/avatars.js';
+
 export interface ChatUser {
   id: string;
   username: string;
@@ -6,10 +8,20 @@ export interface ChatUser {
   role: 'admin' | 'user';
 }
 
+export interface ChatBan {
+  id: string;
+  username: string;
+  roomId: string;
+  bannedAt: string;
+  reason: string;
+}
+
 export interface ChatRoom {
   id: string;
   name: string;
+  createdByAdminId: string;
   participantIds: string[];
+  participantCount: number;
 }
 
 export interface ChatMessageData {

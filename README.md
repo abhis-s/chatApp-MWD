@@ -34,7 +34,7 @@ pnpm start
 
 Angular is available at `http://localhost:4200/`; the HTTP API and WebSocket server listen on `http://localhost:3333/` and `ws://localhost:3333/chat`. Stop each process with `Ctrl+C` in its terminal. The development proxy forwards `/api` requests to the backend; restart Angular after changing its proxy configuration. The chat page connects directly to port 3333 when Angular runs on port 4200. For other deployments, route `/api` and the `/chat` WebSocket endpoint to the backend on the application's origin.
 
-Enter a username to open the chat page, then select a room you have joined. Admins can see and chat in all rooms without joining, unless banned. Rooms can be created through the API by an admin; creation does not automatically add the creator. Add non-admin participants via `POST /api/rooms/:roomId/join`, then refresh the room list. This username-based login and the client-side route guard are not authentication or authorization: anyone can choose another user's name or supply another user ID.
+Enter a username to open the chat page, then select a room you have joined. New users start with the boar avatar and can change it from the chat sidebar; returning users keep their selected avatar. Admins can see and chat in all rooms without joining, unless banned. The admin panel lists users and bans and lets admins ban a user globally or from a selected room. Admins can create rooms in the UI and add participants to rooms they created. This username-based login and the client-side route guard are not authentication or authorization: anyone can choose another user's name or supply another user ID.
 
 ## Server (`server/index.ts`)
 
@@ -78,12 +78,12 @@ This builds the Angular application into `dist/chatApp-MWD`. Use `pnpm run build
 
 | Endpoint | Body / Description |
 | --- | --- |
-| `POST /api/login` | `{ "username": "Alice" }` — returns existing or new user (`avatar` defaults to `'default'`). |
+| `POST /api/login` | `{ "username": "Alice" }` — returns an existing user or creates one with the `boar` avatar. The API also accepts an optional `avatar` preset. |
 | `GET /api/users` | Lists all users and current online status. |
-| `PATCH /api/users/:userId` | `{ "avatar": "fox" }` — updates the user's avatar. |
+| `PATCH /api/users/:userId` | `{ "avatar": "boar" }` — updates the user's avatar to one of six presets: `boar`, `capybara`, `gorilla`, `lion`, `llama`, or `panda`. |
 | `GET /api/rooms?userId=USER_ID` | Lists all rooms for admins, or only rooms containing the user in `participantIds` for other users. Returns `400` for a missing ID and `404` for an unknown user. |
 | `POST /api/rooms` | `{ "name": "General", "adminId": "USER_ID" }` — creates a room (admin only). |
-| `POST /api/rooms/:roomId/join` | `{ "userId": "USER_ID" }` — adds user to room (`403` with `ban` payload if banned). |
+| `POST /api/rooms/:roomId/join` | `{ "userId": "USER_ID", "adminId": "CREATOR_ID" }` — adds a user to an existing room after creation (`adminId` is required when the creator admin adds someone else); returns `403` if the caller is not the room creator or the user is banned. |
 | `GET /api/rooms/:roomId/messages?userId=USER_ID` | Returns room message history (room member or admin). |
 | `POST /api/rooms/:roomId/messages` | `{ "userId": "USER_ID", "text": "Hello" }` — saves and broadcasts a message (room member or admin, unless banned). |
 | `GET /api/bans?adminId=USER_ID` | Lists active bans (admin only). |
@@ -106,7 +106,7 @@ Non-admin users must join a room via `POST /api/rooms/:roomId/join` before conne
 ## Postman Test Flow
 
 1. Start the backend with `pnpm run start:server`.
-2. `POST /api/login` for `Admin`, `Alice`, and `Bob`; optionally call `PATCH /api/users/ALICE_ID` with `{"avatar":"fox"}`.
+2. `POST /api/login` for `Admin`, `Alice`, and `Bob`; optionally call `PATCH /api/users/ALICE_ID` with `{"avatar":"capybara"}`.
 3. `POST /api/rooms` with `{"name":"General","adminId":"ADMIN_ID"}`.
 4. `POST /api/rooms/ROOM_ID/join` for `ALICE_ID` and `BOB_ID`.
 5. Connect two Postman WebSocket tabs to `ws://localhost:3333/chat` and send `{"type":"join","userId":"...","roomId":"ROOM_ID"}` in each.

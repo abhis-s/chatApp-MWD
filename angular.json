@@ -23,6 +23,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "*.webp",
+                "input": "src/app/avatars",
+                "output": "avatars"
               }
             ],
             "styles": [

@@ -1,1 +1,4 @@
-<header><h2>{{ name() }}</h2></header>
+<header>
+  <h2>{{ name() }}</h2>
+  <p>({{ participants().length ? participants().join(', ') : 'No participants' }})</p>
+</header>

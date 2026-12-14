@@ -1,0 +1,42 @@
+<section class="admin-panel" aria-labelledby="admin-title">
+  <h2 id="admin-title">Admin</h2>
+  @if (usersLoading() || bansLoading()) {
+    <p>Loading users and bans...</p>
+  }
+  <form [formGroup]="banForm" (ngSubmit)="banUser()">
+    <label for="ban-user">Ban user</label>
+    <select id="ban-user" formControlName="targetUserId">
+      <option value="">Choose a user</option>
+      @for (user of users(); track user.id) {
+        <option [value]="user.id">{{ user.username }}{{ user.role === 'admin' ? ' (admin)' : '' }}</option>
+      }
+    </select>
+    <label for="ban-room">Scope</label>
+    <select id="ban-room" formControlName="roomId">
+      <option value="GLOBAL">All rooms</option>
+      @for (room of rooms(); track room.id) {
+        <option [value]="room.id">{{ room.name }}</option>
+      }
+    </select>
+    <label for="ban-reason">Reason (optional)</label>
+    <input id="ban-reason" type="text" maxlength="200" formControlName="reason" />
+    <button type="submit" [disabled]="isBanning() || usersLoading() || bansLoading()">
+      {{ isBanning() ? 'Banning...' : 'Ban user' }}
+    </button>
+  </form>
+  @if (feedback()) { <p class="success" role="status">{{ feedback() }}</p> }
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (usersError()) { <p class="error" role="alert">{{ usersError() }}</p> }
+  <h3>Ban history</h3>
+  <ul class="ban-list">
+    @for (ban of bans(); track ban.id) {
+      <li>
+        <span><strong>User:</strong> {{ ban.username }}</span>
+        <span><strong>Room:</strong> {{ ban.roomId === 'GLOBAL' ? 'All rooms' : roomName(ban.roomId) }}</span>
+        @if (ban.reason) { <span><b>Reason:</b> {{ ban.reason }}</span> }
+      </li>
+    } @empty {
+      <li>No bans recorded.</li>
+    }
+  </ul>
+</section>
