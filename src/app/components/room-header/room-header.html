@@ -1,1 +1,7 @@
-<header><h2>{{ name() }}</h2></header>
+<header>
+  <h2>{{ name() }}</h2>
+  <div class="room-id">
+    <code>{{ roomId() }}</code>
+    <button type="button" (click)="copyRoomId()">{{ copied() ? 'Copied' : 'Copy ID' }}</button>
+  </div>
+</header>

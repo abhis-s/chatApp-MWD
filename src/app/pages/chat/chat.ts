@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
@@ -26,6 +26,8 @@ export class Chat {
   protected readonly connected = signal(false);
   protected readonly error = signal('');
   protected readonly loadingRooms = signal(true);
+  protected readonly joinRoomId = signal('');
+  protected readonly joining = signal(false);
   private socket: WebSocket | null = null;
   private selection = 0;
 
@@ -61,6 +63,35 @@ export class Chat {
         error: () => {
           this.loadingRooms.set(false);
           this.error.set('Could not load rooms. Please try again.');
+        },
+      });
+  }
+
+  protected joinRoom(): void {
+    const user = this.session.user();
+    if (!user || this.joining()) return;
+    const roomId = this.joinRoomId().trim();
+    if (!roomId) return;
+
+    this.joining.set(true);
+    this.error.set('');
+    this.http
+      .post<ChatRoom>(`/api/rooms/${encodeURIComponent(roomId)}/join`, { userId: user.id })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (joinedRoom) => {
+          this.joining.set(false);
+          this.joinRoomId.set('');
+          this.rooms.update((rooms) =>
+            rooms.some((r) => r.id === joinedRoom.id)
+              ? rooms.map((r) => (r.id === joinedRoom.id ? joinedRoom : r))
+              : [...rooms, joinedRoom]
+          );
+          this.selectRoom(joinedRoom);
+        },
+        error: (err: HttpErrorResponse) => {
+          this.joining.set(false);
+          this.error.set(err.error?.error ?? 'Could not join room. Check the Room ID and try again.');
         },
       });
   }

@@ -121,6 +121,49 @@ describe('login and chat flow', () => {
     expect(harness.routeNativeElement?.textContent).not.toContain('Hello');
   });
 
+  it('joins a room by ID, displays the room ID, and connects its socket', async () => {
+    TestBed.inject(SessionService).setUser(user);
+    const harness = await RouterTestingHarness.create('/chat');
+    http.expectOne('/api/rooms?userId=user-1').flush([]);
+    harness.detectChanges();
+
+    const input = harness.routeNativeElement!.querySelector<HTMLInputElement>('#join-room-id')!;
+    input.value = ' room-1 ';
+    input.dispatchEvent(new Event('input'));
+    harness.routeNativeElement!.querySelector('form.join-room')!.dispatchEvent(new Event('submit'));
+
+    const request = http.expectOne('/api/rooms/room-1/join');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ userId: 'user-1' });
+    request.flush(room);
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement!.querySelector('nav button')?.textContent).toContain('General');
+    expect(harness.routeNativeElement!.querySelector('app-room-header')?.textContent).toContain('room-1');
+    expect(FakeSocket.instances.length).toBe(1);
+    FakeSocket.instances[0].onopen?.();
+    expect(JSON.parse(FakeSocket.instances[0].sent[0])).toEqual({ type: 'join', userId: 'user-1', roomId: 'room-1' });
+  });
+
+  it('shows an error when joining a room by ID fails', async () => {
+    TestBed.inject(SessionService).setUser(user);
+    const harness = await RouterTestingHarness.create('/chat');
+    http.expectOne('/api/rooms?userId=user-1').flush([]);
+    harness.detectChanges();
+
+    const input = harness.routeNativeElement!.querySelector<HTMLInputElement>('#join-room-id')!;
+    input.value = 'room-1';
+    input.dispatchEvent(new Event('input'));
+    harness.routeNativeElement!.querySelector('form.join-room')!.dispatchEvent(new Event('submit'));
+
+    const request = http.expectOne('/api/rooms/room-1/join');
+    request.flush({ error: 'user is banned from this room' }, { status: 403, statusText: 'Forbidden' });
+    harness.detectChanges();
+
+    expect(harness.routeNativeElement?.textContent).toContain('user is banned from this room');
+    expect(FakeSocket.instances.length).toBe(0);
+  });
+
   it('clears the session and returns to login on sign out', async () => {
     TestBed.inject(SessionService).setUser(user);
     const harness = await RouterTestingHarness.create('/chat');

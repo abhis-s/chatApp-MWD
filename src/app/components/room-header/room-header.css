@@ -1,2 +1,5 @@
-header { padding: 1rem 1.25rem; border-bottom: 1px solid #ddd; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid #ddd; }
 h2 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.room-id { display: flex; align-items: center; gap: .5rem; }
+.room-id code { font-size: .8rem; color: #555; overflow-wrap: anywhere; }
+.room-id button { padding: .25rem .5rem; border: 1px solid #888; border-radius: .35rem; background: white; font-size: .8rem; cursor: pointer; }
