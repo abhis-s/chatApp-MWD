@@ -56,11 +56,12 @@ export class Room {
     }
 
     public static fromJSON(json: Record<string, any>): Room {
+        const parsed = json['createdAt'] ? new Date(json['createdAt']) : new Date();
         return new Room(
             json['id'],
             json['name'],
-            json['createdByAdminId'],
-            new Date(json['createdAt']),
+            json['createdByAdminId'] ?? '',
+            Number.isNaN(parsed.getTime()) ? new Date() : parsed,
             json['participantIds'] || []
         );
     }

@@ -1,6 +1,6 @@
 article { display: flex; gap: .6rem; align-items: flex-start; }
 article.own { flex-direction: row-reverse; }
-.avatar { flex: 0 0 auto; padding: .25rem .55rem; border-radius: 999px; background: #dce2f6; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.avatar { flex: 0 0 auto; display: inline-grid; place-items: center; inline-size: 2rem; block-size: 2rem; border-radius: 999px; background: #dce2f6; font-size: 1.1rem; line-height: 1; }
 .bubble { max-width: min(80%, 32rem); padding: .7rem .9rem; border-radius: .9rem; background: #f0f0ef; overflow-wrap: anywhere; }
 .own .bubble { background: #e2e8ff; }
 .meta { display: flex; gap: .75rem; align-items: baseline; font-size: .8rem; }

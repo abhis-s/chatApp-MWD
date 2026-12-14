@@ -1,5 +1,5 @@
-import { Component, input } from '@angular/core';
-import { ChatMessageData } from '../../chat.models';
+import { Component, ElementRef, effect, inject, input } from '@angular/core';
+import { Message } from '../../../../shared/Message';
 import { ChatMessage } from '../chat-message/chat-message';
 
 @Component({
@@ -9,6 +9,17 @@ import { ChatMessage } from '../chat-message/chat-message';
   templateUrl: './message-list.html',
 })
 export class MessageList {
-  readonly messages = input.required<ChatMessageData[]>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly messages = input.required<Message[]>();
   readonly userId = input.required<string>();
+
+  constructor() {
+    effect(() => {
+      this.messages();
+      queueMicrotask(() => {
+        const el = this.host.nativeElement;
+        el.scrollTop = el.scrollHeight;
+      });
+    });
+  }
 }

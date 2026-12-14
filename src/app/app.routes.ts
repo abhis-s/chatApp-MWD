@@ -8,7 +8,11 @@ import { SessionService } from './session.service';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'login' },
-  { path: 'login', component: Login },
+  {
+    path: 'login',
+    component: Login,
+    canActivate: [() => inject(SessionService).user() === null || inject(Router).createUrlTree(['/chat'])],
+  },
   {
     path: 'chat',
     component: Chat,
@@ -22,7 +26,7 @@ export const routes: Routes = [
         const user = inject(SessionService).user();
         const router = inject(Router);
         if (!user) return router.createUrlTree(['/login']);
-        return user.role === 'admin' || router.createUrlTree(['/chat']);
+        return user.isAdmin() || router.createUrlTree(['/chat']);
       },
     ],
   },

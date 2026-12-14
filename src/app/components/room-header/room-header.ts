@@ -1,4 +1,4 @@
-import { Component, input, signal } from '@angular/core';
+import { Component, input, output, signal } from '@angular/core';
 
 @Component({
   imports: [],
@@ -10,6 +10,9 @@ export class RoomHeader {
   readonly name = input.required<string>();
   readonly roomId = input.required<string>();
   readonly onlineUsers = input<string[]>([]);
+  readonly canLeave = input(true);
+  readonly leaving = input(false);
+  readonly leaveRoom = output<void>();
   protected readonly copied = signal(false);
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
 

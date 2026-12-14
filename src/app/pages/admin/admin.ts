@@ -1,9 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { ChatBan, ChatRoom, ChatUser } from '../../chat.models';
+import { Ban } from '../../../../shared/Ban';
+import { Room } from '../../../../shared/Room';
+import { User } from '../../../../shared/User';
+import { avatarEmoji } from '../../chat.models';
 import { SessionService } from '../../session.service';
 
 @Component({
@@ -17,16 +20,19 @@ export class Admin {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly session = inject(SessionService);
+  protected readonly avatarEmoji = avatarEmoji;
 
-  protected readonly rooms = signal<ChatRoom[]>([]);
-  protected readonly users = signal<ChatUser[]>([]);
-  protected readonly bans = signal<ChatBan[]>([]);
+  protected readonly rooms = signal<Room[]>([]);
+  protected readonly users = signal<User[]>([]);
+  protected readonly bannableUsers = computed(() => this.users().filter((u) => !u.isAdmin()));
+  protected readonly bans = signal<Ban[]>([]);
   protected readonly roomName = signal('');
   protected readonly banUsername = signal('');
   protected readonly banRoomId = signal('GLOBAL');
   protected readonly banReason = signal('');
   protected readonly creatingRoom = signal(false);
   protected readonly banning = signal(false);
+  protected readonly unbanningId = signal<string | null>(null);
   protected readonly copiedRoomId = signal<string | null>(null);
   protected readonly status = signal('');
   protected readonly error = signal('');
@@ -38,7 +44,7 @@ export class Admin {
 
   protected refreshAll(): void {
     const admin = this.session.user();
-    if (!admin || admin.role !== 'admin') return;
+    if (!admin?.isAdmin()) return;
     this.error.set('');
     this.loadRooms(admin.id);
     this.loadUsers();
@@ -47,7 +53,7 @@ export class Admin {
 
   protected createRoom(): void {
     const admin = this.session.user();
-    if (!admin || admin.role !== 'admin' || this.creatingRoom()) return;
+    if (!admin?.isAdmin() || this.creatingRoom()) return;
     const name = this.roomName().trim();
     if (!name) return;
 
@@ -55,10 +61,11 @@ export class Admin {
     this.status.set('');
     this.error.set('');
     this.http
-      .post<ChatRoom>('/api/rooms', { name, adminId: admin.id })
+      .post<Record<string, unknown>>('/api/rooms', { name, adminId: admin.id })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (room) => {
+        next: (rawRoom) => {
+          const room = Room.fromJSON(rawRoom);
           this.creatingRoom.set(false);
           this.rooms.update((rooms) => [...rooms, room]);
           this.roomName.set('');
@@ -73,7 +80,7 @@ export class Admin {
 
   protected banUser(): void {
     const admin = this.session.user();
-    if (!admin || admin.role !== 'admin' || this.banning()) return;
+    if (!admin?.isAdmin() || this.banning()) return;
     const username = this.banUsername().trim();
     if (!username) return;
     const reason = this.banReason().trim();
@@ -82,7 +89,7 @@ export class Admin {
     this.status.set('');
     this.error.set('');
     this.http
-      .post<ChatBan>('/api/bans', {
+      .post<Record<string, unknown>>('/api/bans', {
         adminId: admin.id,
         username,
         roomId: this.banRoomId(),
@@ -90,7 +97,8 @@ export class Admin {
       })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (ban) => {
+        next: (rawBan) => {
+          const ban = Ban.fromJSON(rawBan);
           this.banning.set(false);
           this.bans.update((bans) => [...bans, ban]);
           this.banUsername.set('');
@@ -102,6 +110,29 @@ export class Admin {
         error: (err: HttpErrorResponse) => {
           this.banning.set(false);
           this.error.set(err.error?.error ?? 'Could not ban user.');
+        },
+      });
+  }
+
+  protected unbanUser(ban: Ban): void {
+    const admin = this.session.user();
+    if (!admin?.isAdmin() || this.unbanningId()) return;
+
+    this.unbanningId.set(ban.id);
+    this.status.set('');
+    this.error.set('');
+    this.http
+      .delete<Record<string, unknown>>(`/api/bans/${encodeURIComponent(ban.id)}`, { params: { adminId: admin.id } })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.unbanningId.set(null);
+          this.bans.update((bans) => bans.filter((item) => item.id !== ban.id));
+          this.status.set(`Removed ban for ${ban.username} (${ban.roomId}).`);
+        },
+        error: (err: HttpErrorResponse) => {
+          this.unbanningId.set(null);
+          this.error.set(err.error?.error ?? 'Could not remove ban.');
         },
       });
   }
@@ -120,30 +151,36 @@ export class Admin {
 
   private loadRooms(adminId: string): void {
     this.http
-      .get<ChatRoom[]>('/api/rooms', { params: { userId: adminId } })
+      .get<Record<string, unknown>[]>('/api/rooms', { params: { userId: adminId } })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (rooms) => this.rooms.set(rooms),
+        next: (rooms) => this.rooms.set(rooms.map(Room.fromJSON)),
         error: () => this.error.set('Could not load rooms.'),
       });
   }
 
   private loadUsers(): void {
     this.http
-      .get<ChatUser[]>('/api/users')
+      .get<Record<string, unknown>[]>('/api/users')
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (users) => this.users.set(users),
+        next: (rawUsers) => {
+          const users = rawUsers.map(User.fromJSON);
+          this.users.set(users);
+          if (this.banUsername() && !users.some((u) => !u.isAdmin() && u.username === this.banUsername())) {
+            this.banUsername.set('');
+          }
+        },
         error: () => this.error.set('Could not load users.'),
       });
   }
 
   private loadBans(adminId: string): void {
     this.http
-      .get<ChatBan[]>('/api/bans', { params: { adminId } })
+      .get<Record<string, unknown>[]>('/api/bans', { params: { adminId } })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (bans) => this.bans.set(bans),
+        next: (bans) => this.bans.set(bans.map(Ban.fromJSON)),
         error: () => this.error.set('Could not load bans.'),
       });
   }

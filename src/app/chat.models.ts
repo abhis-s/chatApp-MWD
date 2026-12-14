@@ -1,38 +1,20 @@
-export interface ChatUser {
-  id: string;
-  username: string;
-  avatar: string;
-  isOnline: boolean;
-  role: 'admin' | 'user';
-}
+export const AVATAR_EMOJIS = {
+  default: '👤',
+  fox: '🦊',
+  panda: '🐼',
+  cat: '🐱',
+  wolf: '🐺',
+} as const;
 
-export interface ChatRoom {
-  id: string;
-  name: string;
-  participantIds: string[];
-}
+export type AvatarKey = keyof typeof AVATAR_EMOJIS;
+export const AVATAR_OPTIONS = Object.keys(AVATAR_EMOJIS) as AvatarKey[];
 
-export interface ChatMessageData {
-  id: string;
-  roomId: string;
-  senderId: string;
-  senderUsername: string;
-  senderAvatar: string;
-  text: string;
-  timestamp: string;
-}
-
-export interface ChatBan {
-  id: string;
-  username: string;
-  roomId: string;
-  bannedAt: string;
-  reason: string;
+export function avatarEmoji(avatar: string): string {
+  return AVATAR_EMOJIS[avatar as AvatarKey] ?? AVATAR_EMOJIS.default;
 }
 
 export interface ClientBanRecord {
   banId: string;
-  username: string;
   roomId: string;
   bannedAt: string;
   reason: string;

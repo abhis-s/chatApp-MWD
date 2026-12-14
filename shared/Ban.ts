@@ -19,17 +19,18 @@ export class Ban {
         this.reason = reason;
     }
 
-    public isBanned(username: string, roomId?: string): boolean {
-        const matchesUser = this.username.toLowerCase() === username.toLowerCase();
-        if (!matchesUser) return false;
+    public appliesToRoom(roomId?: string): boolean {
         if (this.roomId === 'GLOBAL') return true;
         return roomId ? this.roomId === roomId : true;
+    }
+
+    public isBanned(username: string, roomId?: string): boolean {
+        return this.username.toLowerCase() === username.toLowerCase() && this.appliesToRoom(roomId);
     }
 
     public toClientStorage(): Record<string, any> {
         return {
             banId: this.id,
-            username: this.username,
             roomId: this.roomId,
             bannedAt: this.bannedAt.toISOString(),
             reason: this.reason
@@ -47,12 +48,21 @@ export class Ban {
     }
 
     public static fromJSON(json: Record<string, any>): Ban {
+        const parsed = json['bannedAt'] ? new Date(json['bannedAt']) : new Date();
         return new Ban(
             json['id'],
-            json['username'],
+            json['username'] ?? '',
             json['roomId'],
-            new Date(json['bannedAt']),
+            Number.isNaN(parsed.getTime()) ? new Date() : parsed,
             json['reason']
         );
+    }
+
+    public static fromClientStorage(json: Record<string, any>): Ban {
+        return Ban.fromJSON({
+            ...json,
+            id: json['banId'] ?? json['id'],
+            username: json['username'] ?? '',
+        });
     }
 }

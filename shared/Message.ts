@@ -43,14 +43,15 @@ export class Message {
     }
 
     public static fromJSON(json: Record<string, any>): Message {
+        const parsed = json['timestamp'] ? new Date(json['timestamp']) : new Date();
         return new Message(
             json['id'],
             json['roomId'],
             json['senderId'],
             json['senderUsername'],
-            json['senderAvatar'],
+            json['senderAvatar'] ?? 'default',
             json['text'],
-            new Date(json['timestamp'])
+            Number.isNaN(parsed.getTime()) ? new Date() : parsed
         );
     }
 }

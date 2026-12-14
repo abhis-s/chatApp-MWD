@@ -42,7 +42,7 @@
             <div>
               <strong>{{ room.name }}</strong>
               <code>{{ room.id }}</code>
-              <span class="meta">{{ room.participantIds.length }} member(s)</span>
+              <span class="meta">{{ room.getParticipantCount() }} member(s)</span>
             </div>
             <button type="button" (click)="copyRoomId(room.id)">
               {{ copiedRoomId() === room.id ? 'Copied' : 'Copy ID' }}
@@ -61,7 +61,7 @@
           <li>
             <div>
               <strong>{{ user.username }}</strong>
-              <span class="meta">Avatar: {{ user.avatar }} | Role: {{ user.role }}</span>
+              <span class="meta">Avatar: {{ avatarEmoji(user.avatar) }} | Role: {{ user.role }}</span>
             </div>
             <span class="presence" [class.online]="user.isOnline">
               {{ user.isOnline ? 'Online' : 'Offline' }}
@@ -78,20 +78,21 @@
       <form class="ban-user" (submit)="$event.preventDefault(); banUser()">
         <div class="field">
           <label for="ban-username">Username</label>
-          <input
+          <select
             id="ban-username"
-            type="text"
-            list="user-suggestions"
-            placeholder="Username to ban"
             [value]="banUsername()"
-            (input)="banUsername.set($any($event.target).value)"
-            [disabled]="banning()"
-          />
-          <datalist id="user-suggestions">
-            @for (user of users(); track user.id) {
-              <option [value]="user.username"></option>
+            (change)="banUsername.set($any($event.target).value)"
+            [disabled]="banning() || bannableUsers().length === 0"
+          >
+            <option value="" disabled [selected]="!banUsername()">
+              {{ bannableUsers().length ? 'Select a user' : 'No non-admin users' }}
+            </option>
+            @for (user of bannableUsers(); track user.id) {
+              <option [value]="user.username" [selected]="banUsername() === user.username">
+                {{ user.username }}
+              </option>
             }
-          </datalist>
+          </select>
         </div>
 
         <div class="field">
@@ -102,9 +103,9 @@
             (change)="banRoomId.set($any($event.target).value)"
             [disabled]="banning()"
           >
-            <option value="GLOBAL">GLOBAL (All rooms)</option>
+            <option value="GLOBAL" [selected]="banRoomId() === 'GLOBAL'">GLOBAL (All rooms)</option>
             @for (room of rooms(); track room.id) {
-              <option [value]="room.id">{{ room.name }} ({{ room.id }})</option>
+              <option [value]="room.id" [selected]="banRoomId() === room.id">{{ room.name }} ({{ room.id }})</option>
             }
           </select>
         </div>
@@ -131,7 +132,18 @@
               <strong>{{ ban.username }}</strong>
               <span class="meta">Scope: {{ ban.roomId }} | Reason: {{ ban.reason }}</span>
             </div>
-            <time class="meta" [attr.datetime]="ban.bannedAt">{{ ban.bannedAt | date:'short' }}</time>
+            <div class="ban-actions">
+              <time class="meta" [attr.datetime]="ban.bannedAt.toISOString()">{{ ban.bannedAt | date:'short' }}</time>
+              <button
+                type="button"
+                class="unban-btn"
+                [disabled]="unbanningId() === ban.id"
+                [attr.aria-label]="'Remove ban for ' + ban.username"
+                (click)="unbanUser(ban)"
+              >
+                {{ unbanningId() === ban.id ? 'Removing...' : 'Remove ban' }}
+              </button>
+            </div>
           </li>
         } @empty {
           <li class="empty">No active bans.</li>
