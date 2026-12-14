@@ -7,15 +7,17 @@
     "preinstall": "node scripts/ensure-pnpm.js",
     "ng": "ng",
     "start": "ng serve",
+    "start:lan": "ng serve --host 0.0.0.0",
     "start:server": "tsx server/index.ts",
     "start:server:build": "node dist/server/index.js",
     "start:build": "pnpm run start:server:build",
+    "add-admin": "tsx server/add-admin.ts",
     "build": "pnpm run build:server && pnpm run build:client",
     "build:server": "tsc -p tsconfig.server.json",
     "build:client": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "demo": "tsx demo.ts",
+    "test:server": "vitest run --environment node tests/rooms.spec.ts",
     "typecheck": "pnpm run typecheck:server && ng build --configuration development",
     "typecheck:server": "tsc -p tsconfig.server.json --noEmit"
   },
@@ -29,8 +31,7 @@
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "express": "^5.3.0",
-    "ws": "^8.23.0",
-    "vitest": "^5.0.0"
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
@@ -42,6 +43,7 @@
     "jsdom": "^30.0.0",
     "prettier": "^3.8.1",
     "tsx": "^4.23.15",
-    "typescript": "~6.0.2"
+    "typescript": "~6.0.2",
+    "vitest": "^5.0.0"
   }
 }

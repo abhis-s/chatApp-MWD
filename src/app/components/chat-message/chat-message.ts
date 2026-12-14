@@ -1,14 +1,15 @@
 import { Component, input } from '@angular/core';
-import { DatePipe } from '@angular/common';
-import { ChatMessageData } from '../../chat.models';
+import { Message } from '../../../../shared/Message';
+import { avatarEmoji } from '../../chat.models';
 
 @Component({
-  imports: [DatePipe],
+  imports: [],
   selector: 'app-chat-message',
   styleUrl: './chat-message.css',
   templateUrl: './chat-message.html',
 })
 export class ChatMessage {
-  readonly message = input.required<ChatMessageData>();
+  readonly message = input.required<Message>();
   readonly own = input(false);
+  protected readonly avatarEmoji = avatarEmoji;
 }

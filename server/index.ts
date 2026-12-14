@@ -1,35 +1,14 @@
 import express from 'express';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import { User } from '../shared/User.js';
 import { Room } from '../shared/Room.js';
 import { Message } from '../shared/Message.js';
 import { Ban } from '../shared/Ban.js';
+import { ensureDefaultRoom, loadData, reloadUsersIfChanged, saveData, verifyPassword } from './store.js';
 
-// One file stores durable data, including room membership. Online status is rebuilt on connection.
-const dataFile = resolve(process.env['CHAT_DATA_FILE'] || 'data/chat.json');
-type Data = { users: User[]; rooms: Room[]; messages: Message[]; bans: Ban[] };
-// Restore saved objects as model instances, or start with empty lists on the first run.
-// Connections do not survive a restart, so users start offline.
-function load(): Data {
-    if (!existsSync(dataFile)) return { users: [], rooms: [], messages: [], bans: [] };
-    const data = JSON.parse(readFileSync(dataFile, 'utf8'));
-    return {
-        users: data.users.map((item: any) => { const user = User.fromJSON(item); user.setOnline(false); return user; }),
-        rooms: data.rooms.map((item: any) => Room.fromJSON(item)),
-        messages: data.messages.map((item: any) => Message.fromJSON(item)),
-        bans: data.bans.map((item: any) => Ban.fromJSON(item))
-    };
-}
-const data = load();
-// Write the current data to JSON, creating the parent directory if needed.
-function save(): void {
-    mkdirSync(dirname(dataFile), { recursive: true });
-    writeFileSync(dataFile, JSON.stringify(data, null, 2) + '\n');
-}
+const data = loadData();
 const app = express();
 // Log each HTTP request's method, URL, response status and duration.
 app.use((req, res, next) => {
@@ -42,11 +21,16 @@ const server = createServer(app);
 const wss = new WebSocketServer({ server, path: '/chat' });
 type Connection = { user: User; room: Room };
 const connections = new Map<WebSocket, Connection>();
+const isUserOnline = (userId: string) => [...connections.values()].some(connection => connection.user.id === userId);
+const save = () => saveData(data, isUserOnline);
+if (ensureDefaultRoom(data).changed) save();
 // Look up the user or room identified by a client request.
 const findUser = (id: unknown) => data.users.find(user => user.id === id);
 const findRoom = (id: unknown) => data.rooms.find(room => room.id === id);
 // Check whether a global ban or a ban for this room applies to the user.
 const findBan = (user: User, room: Room) => data.bans.find(ban => ban.isBanned(user.username, room.id));
+// Check whether a global ban applies to a username.
+const findGlobalBan = (username: string) => data.bans.find(ban => ban.roomId === 'GLOBAL' && ban.isBanned(username));
 // Send a JSON event to every open WebSocket currently joined to this room.
 function broadcast(room: Room, event: object): void {
     const payload = JSON.stringify(event);
@@ -79,20 +63,52 @@ function createMessage(user: User, room: Room, text: string): Message {
 // Accept only strings containing at least one non-whitespace character.
 const validText = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
-// Find or create a user by username; the first user is an admin. This is not password authentication.
+// Find or create a standard user by username. Admins are managed via add-admin and always require a password.
 app.post('/api/login', (req, res) => {
-    const { username } = req.body ?? {};
+    const { username, password } = req.body ?? {};
     if (!validText(username)) { res.status(400).json({ error: 'username is required' }); return; }
-    let user = data.users.find(item => item.username.toLowerCase() === username.trim().toLowerCase());
+    const trimmedUsername = username.trim();
+    reloadUsersIfChanged(data, isUserOnline);
+    let user = data.users.find(item => item.username.toLowerCase() === trimmedUsername.toLowerCase());
+    if (user?.isAdmin()) {
+        if (!user.passwordHash) {
+            res.status(403).json({ error: 'Admin password is not configured. Run the add-admin CLI.' });
+            return;
+        }
+        if (typeof password !== 'string' || password.trim().length === 0) {
+            res.status(401).json({ error: 'Admin password is required', requiresPassword: true });
+            return;
+        }
+        if (!verifyPassword(password, user.passwordHash)) {
+            res.status(401).json({ error: 'Invalid admin password', requiresPassword: true });
+            return;
+        }
+    }
+    const globalBan = user?.isAdmin() ? undefined : findGlobalBan(trimmedUsername);
+    if (globalBan) {
+        res.status(403).json({
+            error: `You are globally banned: ${globalBan.reason}`,
+            ban: globalBan.toClientStorage(),
+        });
+        return;
+    }
     if (!user) {
-        user = new User(randomUUID(), username.trim(), 'default', false, data.users.length === 0 ? 'admin' : 'user');
+        user = new User(randomUUID(), trimmedUsername, 'default', false, 'user');
         data.users.push(user);
+        const { room: defaultRoom } = ensureDefaultRoom(data);
+        if (!findBan(user, defaultRoom)) defaultRoom.addParticipant(user.id);
         save();
     }
     res.json(user);
 });
 // Return all users, including their current online status.
 app.get('/api/users', (_req, res) => res.json(data.users));
+// Return which client-stored ban IDs are still active so browsers stay synced without leaking other users' bans.
+app.get('/api/bans/active', (req, res) => {
+    const raw = typeof req.query['ids'] === 'string' ? req.query['ids'] : '';
+    const requestedIds = new Set(raw.split(',').map(id => id.trim()).filter(Boolean));
+    res.json(data.bans.filter(ban => requestedIds.has(ban.id)).map(ban => ban.id));
+});
 // Update an existing user's avatar.
 app.patch('/api/users/:userId', (req, res) => {
     const user = findUser(req.params.userId);
@@ -100,6 +116,9 @@ app.patch('/api/users/:userId', (req, res) => {
     if (!validText(req.body?.avatar)) { res.status(400).json({ error: 'avatar is required' }); return; }
     user.setAvatar(req.body.avatar.trim());
     save();
+    for (const room of new Set([...connections.values()].filter(c => c.user.id === user.id).map(c => c.room))) {
+        presence(room);
+    }
     res.json(user);
 });
 // Admins can list all rooms, other users can list only their own rooms.
@@ -108,6 +127,14 @@ app.get('/api/rooms', (req, res) => {
     if (!validText(userId)) { res.status(400).json({ error: 'userId is required' }); return; }
     const user = findUser(userId);
     if (!user) { res.status(404).json({ error: 'user not found' }); return; }
+    const globalBan = user.isAdmin() ? undefined : findGlobalBan(user.username);
+    if (globalBan) {
+        res.status(403).json({
+            error: `You are globally banned: ${globalBan.reason}`,
+            ban: globalBan.toClientStorage(),
+        });
+        return;
+    }
     res.json(user.isAdmin() ? data.rooms : data.rooms.filter(room => room.hasParticipant(user.id)));
 });
 // Let an admin create a room with a non-empty name.
@@ -127,6 +154,21 @@ app.post('/api/rooms/:roomId/join', (req, res) => {
     const activeBan = findBan(user, room);
     if (activeBan) { res.status(403).json({ error: 'user is banned from this room', ban: activeBan.toClientStorage() }); return; }
     if (room.addParticipant(user.id)) save();
+    res.json(room);
+});
+// Remove a non-admin user from a room, close any active socket for that room, and save.
+app.post('/api/rooms/:roomId/leave', (req, res) => {
+    const room = findRoom(req.params.roomId);
+    const user = findUser(req.body?.userId);
+    if (!room || !user) { res.status(404).json({ error: 'room or user not found' }); return; }
+    if (user.isAdmin()) { res.status(403).json({ error: 'admins cannot leave rooms' }); return; }
+    if (room.removeParticipant(user.id)) save();
+    for (const [socket, connection] of connections) {
+        if (connection.user.id === user.id && connection.room.id === room.id) {
+            leave(socket);
+            socket.close(1000, 'Left room');
+        }
+    }
     res.json(room);
 });
 // Return saved messages to a non-banned room member or an admin.
@@ -152,12 +194,13 @@ app.get('/api/bans', (req, res) => {
     if (!findUser(req.query['adminId'])?.isAdmin()) { res.status(403).json({ error: 'admin required' }); return; }
     res.json(data.bans);
 });
-// Let an admin ban a user globally or from one room, remove them from saved participants, and disconnect affected sockets.
+// Let an admin ban a non-admin user globally or from one room, remove them from saved participants, and disconnect affected sockets.
 app.post('/api/bans', (req, res) => {
     const { adminId, username, roomId = 'GLOBAL', reason } = req.body ?? {};
     if (!findUser(adminId)?.isAdmin()) { res.status(403).json({ error: 'admin required' }); return; }
     const targetUser = validText(username) ? data.users.find(user => user.username.toLowerCase() === username.trim().toLowerCase()) : undefined;
     if (!targetUser) { res.status(400).json({ error: 'existing username is required' }); return; }
+    if (targetUser.isAdmin()) { res.status(403).json({ error: 'cannot ban an admin' }); return; }
     if (roomId !== 'GLOBAL' && !findRoom(roomId)) { res.status(404).json({ error: 'room not found' }); return; }
     const ban = new Ban(randomUUID(), targetUser.username, roomId, new Date(), validText(reason) ? reason.trim() : undefined);
     data.bans.push(ban);
@@ -173,6 +216,16 @@ app.post('/api/bans', (req, res) => {
         }
     }
     res.status(201).json(ban);
+});
+// Let an admin remove an active ban by ID.
+app.delete('/api/bans/:banId', (req, res) => {
+    const adminId = req.query['adminId'] ?? req.body?.adminId;
+    if (!findUser(adminId)?.isAdmin()) { res.status(403).json({ error: 'admin required' }); return; }
+    const index = data.bans.findIndex(ban => ban.id === req.params.banId);
+    if (index === -1) { res.status(404).json({ error: 'ban not found' }); return; }
+    const [removed] = data.bans.splice(index, 1);
+    save();
+    res.json(removed);
 });
 // Return a JSON 404 response for routes that do not match an API endpoint.
 app.use((_req, res) => res.status(404).json({ error: 'route not found' }));

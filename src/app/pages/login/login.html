@@ -3,19 +3,72 @@
     <h1 id="login-title">Chat</h1>
 
     <form [formGroup]="loginForm" (ngSubmit)="submit()" novalidate>
-      <label for="username">Username</label>
-      <input
-        id="username"
-        name="username"
-        type="text"
-        autocomplete="username"
-        maxlength="40"
-        placeholder="Enter your username"
-        formControlName="username"
-      />
+      <div class="form-field">
+        <label for="username">Username</label>
+        <input
+          #usernameInput
+          id="username"
+          name="username"
+          type="text"
+          autocomplete="username"
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
+          enterkeyhint="done"
+          maxlength="40"
+          placeholder="Enter your username"
+          formControlName="username"
+          [attr.aria-invalid]="loginForm.controls.username.touched && loginForm.controls.username.invalid ? 'true' : null"
+          (input)="onUsernameInput()"
+        />
 
-      @if (loginForm.controls.username.touched && loginForm.controls.username.invalid) {
-        <p class="field-error" role="alert">Please enter a username.</p>
+        @if (loginForm.controls.username.touched && loginForm.controls.username.invalid) {
+          <p class="field-error" role="alert">Please enter a username.</p>
+        }
+      </div>
+
+      @if (requiresPassword()) {
+        <div class="form-field">
+          <label for="password">Admin password</label>
+          <p id="password-hint" class="field-hint">Admin account detected. Enter your password to continue.</p>
+          <div class="password-field">
+            <input
+              #passwordInput
+              id="password"
+              name="password"
+              [type]="showPassword() ? 'text' : 'password'"
+              autocomplete="current-password"
+              enterkeyhint="done"
+              placeholder="Enter admin password"
+              formControlName="password"
+              aria-describedby="password-hint"
+              required
+              [attr.aria-invalid]="loginForm.controls.password.touched && !loginForm.controls.password.value.trim() ? 'true' : null"
+            />
+            <button
+              type="button"
+              class="toggle-password"
+              aria-label="Show password"
+              [attr.aria-pressed]="showPassword()"
+              (click)="togglePasswordVisibility()"
+            >
+              @if (showPassword()) {
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C7 20 2.73 16.89 1 12c.73-2.06 1.98-3.88 3.6-5.28M9.9 4.24A10.94 10.94 0 0 1 12 4c5 0 9.27 3.11 11 8a11.05 11.05 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24M1 1l22 22" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              } @else {
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z" stroke-linecap="round" stroke-linejoin="round" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+              }
+            </button>
+          </div>
+
+          @if (loginForm.controls.password.touched && !loginForm.controls.password.value.trim()) {
+            <p class="field-error" role="alert">Please enter the admin password.</p>
+          }
+        </div>
       }
 
       @if (errorMessage()) {

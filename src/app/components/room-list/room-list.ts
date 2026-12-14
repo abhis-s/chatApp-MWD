@@ -1,5 +1,5 @@
 import { Component, input, output } from '@angular/core';
-import { ChatRoom } from '../../chat.models';
+import { Room } from '../../../../shared/Room';
 
 @Component({
   imports: [],
@@ -8,7 +8,7 @@ import { ChatRoom } from '../../chat.models';
   templateUrl: './room-list.html',
 })
 export class RoomList {
-  readonly rooms = input.required<ChatRoom[]>();
+  readonly rooms = input.required<Room[]>();
   readonly selectedId = input<string | null>(null);
-  readonly selectRoom = output<ChatRoom>();
+  readonly selectRoom = output<Room>();
 }

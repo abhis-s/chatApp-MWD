@@ -3,8 +3,38 @@
     <div class="identity">
       <strong>Chat</strong>
       <span>{{ session.user()?.username }}</span>
+      <label class="avatar-picker" for="avatar-select">
+        Avatar
+        <select
+          id="avatar-select"
+          [value]="session.user()?.avatar ?? 'default'"
+          (change)="updateAvatar($any($event.target))"
+          [disabled]="updatingAvatar()"
+        >
+          @for (opt of avatarOptions; track opt) {
+            <option [value]="opt" [selected]="opt === (session.user()?.avatar ?? 'default')">{{ avatarEmoji(opt) }}</option>
+          }
+        </select>
+      </label>
+      @if (session.user()?.isAdmin()) {
+        <a class="admin-link" routerLink="/admin">Admin Panel</a>
+      }
       <button type="button" (click)="signOut()">Sign out</button>
     </div>
+    <form class="join-room" (submit)="$event.preventDefault(); joinRoom()">
+      <label for="join-room-id">Join room</label>
+      <div class="join-row">
+        <input
+          id="join-room-id"
+          type="text"
+          placeholder="Room ID"
+          [value]="joinRoomId()"
+          (input)="joinRoomId.set($any($event.target).value)"
+          [disabled]="joining()"
+        />
+        <button type="submit" [disabled]="joining() || !joinRoomId().trim()">Join</button>
+      </div>
+    </form>
     @if (loadingRooms()) {
       <p>Loading rooms...</p>
     } @else {
@@ -14,7 +44,14 @@
   </aside>
   <section class="conversation" aria-label="Conversation">
     @if (selected(); as room) {
-      <app-room-header [name]="room.name" />
+      <app-room-header
+        [name]="room.name"
+        [roomId]="room.id"
+        [onlineUsers]="onlineLabels()"
+        [canLeave]="!(session.user()?.isAdmin() ?? false)"
+        [leaving]="leaving()"
+        (leaveRoom)="leaveRoom()"
+      />
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <app-message-list [messages]="messages()" [userId]="session.user()?.id ?? ''" />
       <app-chat-composer [enabled]="connected()" (sendMessage)="send($event)" />
